@@ -418,6 +418,15 @@ $muruFontBase = \Joomla\CMS\Uri\Uri::root(true) . '/media/com_muruguard/fonts/';
 #muruguard-root .mg-bar { position:relative; background:linear-gradient(100deg,#f5f3ff 0%,#fff 38%) !important; border:1px solid var(--mg-line) !important; border-radius:14px !important; box-shadow:0 1px 3px rgba(67,56,202,.08) !important; }
 #muruguard-root .mg-bar::before { content:''; position:absolute; left:0; top:0; bottom:0; width:4px; border-radius:14px 0 0 14px; background:linear-gradient(180deg,var(--mg-brand),var(--mg-brand-2)); }
 #muruguard-root .mg-bar-top { z-index:30; }
+#muruguard-root #muru-files-tbody[data-filter="high"] tr.muru-paginated-row:not([data-level="high"]),
+#muruguard-root #muru-files-tbody[data-filter="medium"] tr.muru-paginated-row:not([data-level="medium"]),
+#muruguard-root #muru-files-tbody[data-filter="low"] tr.muru-paginated-row:not([data-level="low"]) { display:none !important; }
+#muruguard-root #muru-files-tbody[data-filter="high"] tr.muru-paginated-row[data-level="high"],
+#muruguard-root #muru-files-tbody[data-filter="medium"] tr.muru-paginated-row[data-level="medium"],
+#muruguard-root #muru-files-tbody[data-filter="low"] tr.muru-paginated-row[data-level="low"] { display:table-row !important; }
+#muruguard-root .muru-files-filter { cursor:pointer; border:1px solid transparent; }
+#muruguard-root .muru-files-filter.is-active { border-color:currentColor; box-shadow:0 0 0 2px rgba(79,70,229,.15); }
+#muruguard-root .mg-topbtn { font-size:.9rem !important; padding:6px 12px !important; }
 /* "Last scanned" label sitting like a tab on top of the re-scan bar. Plain CSS: the bundled Tailwind file is
    pre-built, so new arbitrary-value classes (-top-[35px], [border-radius:...]) would not exist in it. */
 #muruguard-root .mg-presets { display:grid; grid-template-columns:repeat(1,minmax(0,1fr)); gap:12px; }
@@ -442,7 +451,33 @@ $muruFontBase = \Joomla\CMS\Uri\Uri::root(true) . '/media/com_muruguard/fonts/';
 #muruguard-root .mg-preset-dlg-foot { display:flex; justify-content:flex-end; gap:8px; padding:12px 20px 16px; border-top:1px solid #eef0f2; }
 #muruguard-root .mg-preset-dlg .mg-preset-list li { padding:7px 0; }
 #muruguard-root .mg-preset-list li { display:flex; justify-content:space-between; gap:8px; padding:3px 0; border-bottom:1px dashed #eef0f2; }
-#muruguard-root .mg-bar-label { position:absolute; top:-38px; left:0; max-width:100%; overflow:hidden; background:#fff; border-radius:8px 32px 32px 8px; padding:2px 14px 2px 2px; }
+/* "Last scanned" sits inside the scan action bar, on its left, so nothing above the bar can cover it. */
+#muruguard-root .mg-bar-top { padding:10px 16px 10px 20px !important; }
+#muruguard-root .mg-bar-label { flex:0 1 auto; max-width:100%; overflow:hidden; }
+/* Label, time and cache note on three short lines, so the whole bar stays one row next to the buttons. */
+#muruguard-root .mg-bar-when { display:flex; flex-direction:column; line-height:1.35; min-width:0; }
+#muruguard-root .mg-bar-when > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#muruguard-root .mg-bar-actions { flex:0 1 auto; justify-content:flex-end; }
+/* Notice tiles at the top of the dashboard (protection level, PHP version). */
+#muruguard-root .muru-ov-row { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin-bottom:20px; }
+#muruguard-root .muru-ov-row.muru-ov-row-1 { grid-template-columns:minmax(0, 1fr); }
+@media (max-width: 991px) { #muruguard-root .muru-ov-row { grid-template-columns:1fr; } }
+#muruguard-root .muru-ov-tile { position:relative; display:flex; align-items:center; gap:14px; width:100%; text-align:left; cursor:pointer;
+    background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:14px 14px 14px 18px; box-shadow:0 1px 2px rgba(15,23,42,.05);
+    transition:border-color .15s, box-shadow .15s, transform .15s; overflow:hidden; font:inherit; color:inherit; text-decoration:none !important; }
+#muruguard-root .muru-ov-tile::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--muru-ov-accent, #6366f1); }
+#muruguard-root .muru-ov-tile:hover { border-color:#c7d2fe; box-shadow:0 6px 18px -8px rgba(79,70,229,.35); transform:translateY(-1px); }
+#muruguard-root .muru-ov-tile:focus-visible { outline:2px solid #6366f1; outline-offset:2px; }
+#muruguard-root .muru-ov-tile.muru-ov-danger { background:#fef2f2; border-color:#fecaca; }
+#muruguard-root .muru-ov-tile.muru-ov-warn { background:#fffbeb; border-color:#fde68a; }
+#muruguard-root .muru-ov-badge { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; border-radius:9999px; font-size:22px; line-height:1; }
+#muruguard-root .muru-ov-text { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 auto; }
+#muruguard-root .muru-ov-kicker { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:#9ca3af; }
+#muruguard-root .muru-ov-title { font-size:14px; font-weight:700; line-height:1.3; }
+#muruguard-root .muru-ov-sub { font-size:12px; color:#6b7280; }
+#muruguard-root .muru-ov-title, #muruguard-root .muru-ov-sub { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+#muruguard-root .muru-ov-chev { flex:0 0 auto; color:#9ca3af; transition:transform .15s, color .15s; }
+#muruguard-root .muru-ov-tile:hover .muru-ov-chev { color:#4f46e5; transform:translateX(2px); }
 #muruguard-root .mg-bar-danger { background:linear-gradient(100deg,#fef2f2 0%,#fff 42%) !important; border-color:#fecaca !important; }
 #muruguard-root .mg-bar-danger::before { background:linear-gradient(180deg,#683ae1,#763aea); }
 #muruguard-root .muru-anchor { display:block; height:0; scroll-margin-top:calc(var(--muru-sticky-top,0px) + 78px); }
@@ -664,6 +699,23 @@ $muruFontBase = \Joomla\CMS\Uri\Uri::root(true) . '/media/com_muruguard/fonts/';
   #muru-modal-badge { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:9999px; margin-bottom:6px; }
   #muru-modal-badge.high { background:#fee2e2; color:#b91c1c; }
   #muru-modal-badge.medium { background:#fef3c7; color:#92400e; }
+  #muru-modal-badge.low { background:#dcfce7; color:#166534; }
+  .muru-review { margin:14px 0 4px; border-radius:12px; padding:14px 16px; border:1px solid; }
+  .muru-review-ok { background:#f0fdf4; border-color:#bbf7d0; }
+  .muru-review-warn { background:#fffbeb; border-color:#fde68a; }
+  .muru-review-head { display:flex; gap:10px; align-items:flex-start; margin-bottom:10px; }
+  .muru-review-icon { font-size:18px; line-height:1.2; }
+  .muru-review-title { font-size:13.5px; font-weight:700; color:#111827; }
+  .muru-review-ok .muru-review-title { color:#166534; }
+  .muru-review-warn .muru-review-title { color:#92400e; }
+  .muru-review-sub { font-size:12.5px; color:#4b5563; line-height:1.5; margin-top:2px; }
+  .muru-review-finding { font-size:13px; font-weight:600; color:#92400e; background:#fff; border:1px solid #fde68a; border-radius:8px; padding:8px 10px; margin-bottom:10px; }
+  .muru-review-code { font-family:ui-monospace,monospace; font-size:12px; line-height:1.6; color:#111827; background:#fff; border:1px solid #e5e7eb; border-left:3px solid #f59e0b; border-radius:8px; padding:8px 10px; white-space:pre-wrap; word-break:break-all; margin:0 0 10px; }
+  .muru-review-ln { display:inline-block; min-width:2.5em; margin-right:10px; color:#9ca3af; user-select:none; text-align:right; }
+  .muru-review-checks-label { margin-top:4px; }
+  .muru-review-checks { list-style:none; margin:4px 0 0; padding:0; display:grid; gap:3px; }
+  .muru-review-checks li { font-size:12px; color:#374151; line-height:1.45; display:flex; gap:8px; }
+  .muru-review-mark { flex-shrink:0; width:14px; text-align:center; font-weight:700; color:#16a34a; }
   #muru-modal-path { font-family:ui-monospace,monospace; font-size:12.5px; color:#374151; word-break:break-all; }
   #muru-modal-close { flex-shrink:0; width:28px; height:28px; border-radius:9999px; background:#f3f4f6; color:#6b7280; font-size:14px; line-height:1; cursor:pointer; border:0; }
   #muru-modal-close:hover { background:#e5e7eb; color:#111827; }
@@ -829,6 +881,71 @@ $muruFontBase = \Joomla\CMS\Uri\Uri::root(true) . '/media/com_muruguard/fonts/';
 </style>
 
 <div id="muruguard-root" class="font-sans text-gray-800 relative">
+<?php /* ── Scan action bar (last scan time, Change scan areas, Re-scan, .htaccess Hardening): first on the page after a
+   scan, above every notice. Hidden together with the dashboard content while Settings is open (see hideAllPanels()). */
+if ($this->scanned):
+    $topHtaccessMissing = count(array_filter($this->htaccess['checks'] ?? [], fn($c) => $c['category'] === 'critical' && !$c['present']));
+?>
+<div id="muru-topbar">
+<!-- Re-scan bar: one compact row on desktop, wraps on narrow screens. -->
+<div class="anim-in flex flex-wrap items-center justify-between gap-2
+            bg-white border border-gray-200 rounded-xl px-5 py-2.5 mb-5 shadow-sm mg-bar mg-bar-top">
+    <div class="flex items-center gap-2 text-[11px] text-gray-600 min-w-0 flex-shrink truncate mg-bar-label">
+        <span class="text-lg flex-shrink-0">🕐</span>
+        <span class="mg-bar-when">
+            <span><?= Text::_('COM_MURUGUARD_LAST_SCANNED_LABEL') ?></span>
+            <span class="font-bold text-gray-900"><?= date('Y-m-d H:i:s', $this->scanStartedAt) ?></span>
+            <span class="text-gray-400"><?= Text::_('COM_MURUGUARD_CACHED_5MIN') ?></span>
+        </span>
+        <?php if ($this->cronEnabled): ?>
+            <span class="text-gray-300 flex-shrink-0">·</span>
+            <button type="button" id="muru-cron-status-badge" class="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-colors" title="<?= Text::_('COM_MURUGUARD_CRON_BADGE_TITLE') ?>">
+                ⏰ <?= Text::_('COM_MURUGUARD_CRON_ON_BADGE') ?>
+            </button>
+        <?php endif; ?>
+        <?php if ($this->componentVersion !== ''): ?>
+            <span class="text-gray-300 flex-shrink-0">·</span>
+            <a href="index.php?option=com_installer&view=update"
+               class="mg-btn flex-shrink-0 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold transition-colors"
+               title="<?= Text::_('COM_MURUGUARD_CHECK_UPDATES_TITLE') ?>">
+                🛡️ v<?= htmlspecialchars($this->componentVersion) ?>
+                <span class="opacity-50">|</span>
+                <?= Text::_('COM_MURUGUARD_CHECK_UPDATES_LINK') ?>
+            </a>
+        <?php endif; ?>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 min-w-0 mg-bar-actions">
+        <form action="index.php?option=com_muruguard&task=scanner.reset" method="post" style="margin:0">
+            <?= HTMLHelper::_('form.token') ?>
+            <button type="submit"
+                    class="mg-btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1 border border-gray-300
+                           rounded-lg text-[11px] font-semibold text-gray-700 bg-white hover:bg-gray-50
+                           transition-colors shadow-sm hover:shadow">
+                ⚙ <?= Text::_('COM_MURUGUARD_CHANGE_SCAN_AREAS') ?>
+            </button>
+        </form>
+        <form action="<?= Route::_($rescanUrl) ?>" method="post" id="muruguard-rescan-form" style="margin:0">
+            <?= HTMLHelper::_('form.token') ?>
+            <button type="submit"
+                    class="mg-btn mg-topbtn inline-flex items-center gap-1.5 px-2.5 py-1 border border-indigo-200
+                           rounded-lg text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100
+                           transition-colors shadow-sm hover:shadow">
+                🔄 <?= Text::_('COM_MURUGUARD_RESCAN_NOW') ?>
+            </button>
+        </form>
+        <button type="button" id="muru-open-htaccess-modal"
+                class="mg-btn mg-topbtn inline-flex items-center gap-1.5 px-2.5 py-1 border border-emerald-200
+                       rounded-lg text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100
+                       transition-colors shadow-sm hover:shadow">
+            🛡 <?= Text::_('COM_MURUGUARD_TAB_HTACCESS') ?>
+            <?php if ($topHtaccessMissing > 0): ?>
+                <span class="inline-flex items-center justify-center min-w-4 h-4 px-1 bg-amber-500 text-white text-[10px] font-bold rounded-full"><?= $topHtaccessMissing ?></span>
+            <?php endif; ?>
+        </button>
+    </div>
+</div>
+</div>
+<?php endif; ?>
 
 <!-- Persistent header -- version badge + newsletter banner. Deliberately
      OUTSIDE #muru-main-content's scanned/not-scanned split below, so both
@@ -870,7 +987,7 @@ $muruProBanner = function (string $where) {
     <div class="flex items-center gap-2 flex-wrap">
         <a href="<?= htmlspecialchars(MuruguardHelper::STORE_REGISTER_URL) ?>" target="_blank" rel="noopener"
            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors shadow-sm whitespace-nowrap"><?= Text::_('COM_MURUGUARD_PRO_BANNER_REGISTER') ?></a>
-        <a href="<?= htmlspecialchars(MuruguardHelper::PRODUCT_PAGE_URL) ?>" target="_blank" rel="noopener"
+        <a href="<?= htmlspecialchars(MuruguardHelper::PRODUCT_PAGE_URL . '#editions') ?>" target="_blank" rel="noopener"
            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-indigo-700 hover:text-indigo-900 whitespace-nowrap"><?= Text::_('COM_MURUGUARD_PRO_BANNER_COMPARE') ?> →</a>
         <button type="button" class="muru-pro-banner-dismiss text-xs text-gray-500 hover:text-gray-700 px-2 py-1 rounded-lg"><?= Text::_('COM_MURUGUARD_PRO_BANNER_DISMISS') ?></button>
     </div>
@@ -1026,28 +1143,23 @@ if (!empty($criticalVulns)):
 /* ── Dashboard insights: PHP / PHP2Shell banner, Joomla support, grade, checks, threats, news ── */
 $in = $this->insights ?? null;
 if ($in !== null):
+    // PHP version notice: shown below as a tile, next to the protection level suggestion.
     $pb = $in['phpBanner'];
-    if ($pb !== null):
+    if ($pb !== null) {
         $pbHigh = $pb['level'] === 'high';
-        $pbStyle = $pbHigh ? 'background:#fef2f2; border-color:#dc2626; color:#991b1b' : 'background:#fffbeb; border-color:#d97706; color:#78350f';
         $pbVer = htmlspecialchars($pb['installed']);
+        if ($pb['php2shell'] === 'vulnerable') {
+            $pbHead = Text::sprintf('COM_MURUGUARD_PHP2SHELL_HEAD', $pbVer);
+            $pbDetail = Text::_('COM_MURUGUARD_PHP2SHELL_DETAIL');
+        } elseif ($pb['missed'] > 0) {
+            $pbHead = Text::sprintf('COM_MURUGUARD_PHPBANNER_HIGH_HEAD', $pbVer, (int) $pb['missed']);
+            $pbDetail = Text::sprintf('COM_MURUGUARD_PHPBANNER_HIGH_DETAIL', htmlspecialchars($pb['latest'])) . ($pb['eol'] ? ' ' . Text::_('COM_MURUGUARD_PHPBANNER_EOL_ALSO') : '');
+        } else {
+            $pbHead = Text::sprintf('COM_MURUGUARD_PHPBANNER_EOL_HEAD', $pbVer);
+            $pbDetail = Text::_('COM_MURUGUARD_PHPBANNER_EOL_DETAIL');
+        }
+    }
 ?>
-<div class="anim-in flex gap-4 items-start rounded-xl border-l-4 p-4 mb-5 shadow-sm" style="<?= $pbStyle ?>" role="alert">
-    <div class="text-3xl flex-shrink-0 mt-0.5"><?= $pbHigh ? '🚨' : '⚠️' ?></div>
-    <div class="flex-1 min-w-0">
-        <?php if ($pb['php2shell'] === 'vulnerable'): ?>
-            <p class="font-bold text-sm leading-snug mb-1"><?= Text::sprintf('COM_MURUGUARD_PHP2SHELL_HEAD', $pbVer) ?></p>
-            <p class="text-xs leading-relaxed opacity-90"><?= Text::_('COM_MURUGUARD_PHP2SHELL_DETAIL') ?></p>
-        <?php elseif ($pb['missed'] > 0): ?>
-            <p class="font-bold text-sm leading-snug mb-1"><?= Text::sprintf('COM_MURUGUARD_PHPBANNER_HIGH_HEAD', $pbVer, (int) $pb['missed']) ?></p>
-            <p class="text-xs leading-relaxed opacity-90"><?= Text::sprintf('COM_MURUGUARD_PHPBANNER_HIGH_DETAIL', htmlspecialchars($pb['latest'])) ?><?= $pb['eol'] ? ' ' . Text::_('COM_MURUGUARD_PHPBANNER_EOL_ALSO') : '' ?></p>
-        <?php else: ?>
-            <p class="font-bold text-sm leading-snug mb-1"><?= Text::sprintf('COM_MURUGUARD_PHPBANNER_EOL_HEAD', $pbVer) ?></p>
-            <p class="text-xs leading-relaxed opacity-90"><?= Text::_('COM_MURUGUARD_PHPBANNER_EOL_DETAIL') ?></p>
-        <?php endif; ?>
-    </div>
-</div>
-<?php endif; ?>
 <?php if (($in['joomla']['status'] ?? '') === 'eol' || ($in['joomla']['status'] ?? '') === 'update'): $jEol = $in['joomla']['status'] === 'eol'; ?>
 <div class="anim-in flex gap-4 items-start rounded-xl border-l-4 p-4 mb-5 shadow-sm" style="<?= $jEol ? 'background:#fef2f2; border-color:#dc2626; color:#991b1b' : 'background:#fffbeb; border-color:#d97706; color:#78350f' ?>">
     <div class="text-3xl flex-shrink-0 mt-0.5"><?= $jEol ? '🚨' : '⚠️' ?></div>
@@ -1057,12 +1169,43 @@ if ($in !== null):
     </div>
 </div>
 <?php endif; ?>
-<?php /* ── Security presets: a nudge for sites that never chose a level and have Protection Mode off. */
-if ($this->canAdmin && !$this->shieldEnabled && !empty($this->securityPresets) && ($this->securityPresets['stored'] ?? '') === '' && ($this->securityPresets['active'] ?? '') === ''): ?>
-<div class="anim-in flex flex-wrap gap-3 items-center justify-between rounded-xl border bg-white px-4 py-3 mb-5 shadow-sm" style="border-color:#bfdbfe">
-    <p class="text-xs text-gray-700">🎚️ <?= Text::_('COM_MURUGUARD_PRESET_DASHBOARD_NOTE') ?></p>
-    <a href="<?= Route::_('index.php?option=com_muruguard&view_panel=settings&settings_tab=site_protection') ?>#muru-presets"
-       class="mg-btn inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold"><?= Text::_('COM_MURUGUARD_PRESET_DASHBOARD_LINK') ?></a>
+<?php
+/* ── Notice tiles, in one row:
+   - Security presets: a nudge for sites that never chose a level and have Protection Mode off (opens the presets).
+   - PHP version: red when the installed PHP misses security releases or is open to PHP2Shell, amber when the branch
+     is past its security support. The full text is in the tile's tooltip. */
+$showPresetNote = $this->canAdmin && !$this->shieldEnabled && !empty($this->securityPresets)
+    && ($this->securityPresets['stored'] ?? '') === '' && ($this->securityPresets['active'] ?? '') === '';
+$noticeCount = ($showPresetNote ? 1 : 0) + ($pb !== null ? 1 : 0);
+if ($noticeCount > 0):
+?>
+<div class="anim-in muru-ov-row<?= $noticeCount === 1 ? ' muru-ov-row-1' : '' ?>">
+    <?php if ($pb !== null): ?>
+    <div class="muru-ov-tile <?= $pbHigh ? 'muru-ov-danger' : 'muru-ov-warn' ?>" role="alert" style="cursor:default;--muru-ov-accent:<?= $pbHigh ? '#ef4444' : '#f59e0b' ?>;"
+         title="<?= htmlspecialchars(strip_tags($pbHead . ' ' . $pbDetail)) ?>">
+        <span aria-hidden="true" class="muru-ov-badge" style="background:<?= $pbHigh ? '#fee2e2' : '#fef3c7' ?>;box-shadow:0 0 0 2px <?= $pbHigh ? '#fecaca' : '#fde68a' ?>;"><?= $pbHigh ? '🚨' : '⚠️' ?></span>
+        <span class="muru-ov-text">
+            <span class="muru-ov-kicker"><?= Text::_('COM_MURUGUARD_OV_PHP_KICKER') ?></span>
+            <span class="muru-ov-title" style="color:<?= $pbHigh ? '#b91c1c' : '#b45309' ?>;"><?= $pbHead ?></span>
+            <span class="muru-ov-sub"><?= $pbDetail ?></span>
+        </span>
+    </div>
+    <?php endif; ?>
+    <?php if ($showPresetNote): ?>
+    <a class="muru-ov-tile" style="--muru-ov-accent:#6366f1;"
+       href="<?= Route::_('index.php?option=com_muruguard&view_panel=settings&settings_tab=site_protection') ?>#muru-presets"
+       title="<?= htmlspecialchars(Text::_('COM_MURUGUARD_PRESET_DASHBOARD_NOTE')) ?>">
+        <span aria-hidden="true" class="muru-ov-badge" style="background:#eef2ff;color:#4338ca;box-shadow:0 0 0 2px #c7d2fe;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+        </span>
+        <span class="muru-ov-text">
+            <span class="muru-ov-kicker"><?= Text::_('COM_MURUGUARD_OV_PRESET_KICKER') ?></span>
+            <span class="muru-ov-title" style="color:#4338ca;"><?= Text::_('COM_MURUGUARD_PRESET_DASHBOARD_LINK') ?></span>
+            <span class="muru-ov-sub"><?= Text::_('COM_MURUGUARD_PRESET_DASHBOARD_NOTE') ?></span>
+        </span>
+        <span class="muru-ov-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
+    </a>
+    <?php endif; ?>
 </div>
 <?php endif; ?>
 <?php
@@ -1216,6 +1359,12 @@ if ($this->canAdmin && !$this->shieldEnabled && !empty($this->securityPresets) &
             <p><?= Text::_('COM_MURUGUARD_SETTINGS_HERO_DESC') ?></p>
         </div>
         <button type="button" id="muru-settings-back" class="muru-hero-back">← <?= Text::_('COM_MURUGUARD_SETTINGS_BACK') ?></button>
+    </div>
+
+    <?php /* Security presets sit above the tab bar and show with the Site Protection tab only: the tab switcher
+       shows every panel that carries that tab's name. */ ?>
+    <div class="muru-settings-tabpanel hidden" data-settings-panel="site_protection">
+        <?= $this->loadTemplate('presets') ?>
     </div>
 
     <div class="flex flex-wrap gap-1 p-1.5 bg-gray-50 border border-gray-200 rounded-xl mb-5 w-fit">
@@ -1615,143 +1764,6 @@ if ($this->canAdmin && !$this->shieldEnabled && !empty($this->securityPresets) &
         <div class="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-5 text-xs text-amber-800">
             <span class="text-base leading-none">⚠️</span>
             <span><?= Text::_('COM_MURUGUARD_SHIELD_PLUGIN_MISSING') ?></span>
-        </div>
-        <?php endif; ?>
-
-        <?php if ($this->canAdmin && !empty($this->securityPresets)):
-            require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/presets.php';
-            $sp = $this->securityPresets;
-            $spIcons = ['basic' => '🌱', 'standard' => '🛡️', 'advanced' => '🔒', 'maximum' => '🏰'];
-            $spNum = static fn(string $k): bool => (bool) preg_match('/threshold|window|rate_max|rate_ban/', $k);
-            $spVal = static fn(string $k, int $v): string => $spNum($k) ? (string) $v : Text::_($v ? 'COM_MURUGUARD_PRESET_ON' : 'COM_MURUGUARD_PRESET_OFF');
-            $spActive = (string) ($sp['active'] ?? '');
-        ?>
-        <div id="muru-presets" class="bg-white border border-gray-200 rounded-xl shadow-sm p-6 mb-5">
-            <div class="flex flex-wrap items-start justify-between gap-3 mb-4 mg-presets-head">
-                <div>
-                    <h3 class="text-sm font-bold text-gray-800 flex items-center gap-2">🎚️ <?= Text::_('COM_MURUGUARD_PRESET_TITLE') ?></h3>
-                    <p class="text-xs text-gray-500 mt-1"><?= Text::_('COM_MURUGUARD_PRESET_INTRO') ?></p>
-                </div>
-                <div class="flex items-center gap-3">
-                    <div class="text-xs text-gray-600">
-                        <?= Text::_('COM_MURUGUARD_PRESET_CURRENT') ?>
-                        <strong class="text-gray-800"><?= $spActive === '' ? Text::_('COM_MURUGUARD_PRESET_NONE') : Text::_('COM_MURUGUARD_PRESET_' . strtoupper($spActive)) ?></strong>
-                    </div>
-                    <button type="button" class="mg-btn-ghost mg-presets-toggle" data-mg-presets-toggle aria-expanded="true" aria-controls="muru-presets"
-                            data-label-hide="<?= htmlspecialchars(Text::_('COM_MURUGUARD_PRESET_HIDE')) ?>" data-label-show="<?= htmlspecialchars(Text::_('COM_MURUGUARD_PRESET_SHOW')) ?>"><?= Text::_('COM_MURUGUARD_PRESET_HIDE') ?></button>
-                </div>
-            </div>
-            <?php if ($spActive === 'custom'): ?>
-            <p class="text-xs text-gray-600 mb-4"><?= Text::sprintf('COM_MURUGUARD_PRESET_CUSTOM_NOTE', Text::_('COM_MURUGUARD_PRESET_' . strtoupper((string) $sp['stored']))) ?></p>
-            <?php endif; ?>
-            <div class="mg-presets">
-                <?php foreach (\MuruguardPresets::LEVELS as $lvl):
-                    $plan = $sp['plans'][$lvl] ?? ['changes' => []];
-                    $isOn = $spActive === $lvl;
-                ?>
-                <div class="mg-preset<?= $isOn ? ' is-active' : '' ?>">
-                    <?php if ($lvl === \MuruguardPresets::RECOMMENDED): ?><span class="mg-preset-badge rec"><?= Text::_('COM_MURUGUARD_PRESET_RECOMMENDED') ?></span><?php endif; ?>
-                    <?php if ($isOn): ?><span class="mg-preset-badge on">✓ <?= Text::_('COM_MURUGUARD_PRESET_ACTIVE') ?></span><?php endif; ?>
-                    <div class="flex items-center gap-2 mt-1">
-                        <span class="mg-preset-icon" aria-hidden="true"><?= $spIcons[$lvl] ?></span>
-                        <span class="text-sm font-bold text-gray-800"><?= Text::_('COM_MURUGUARD_PRESET_' . strtoupper($lvl)) ?></span>
-                    </div>
-                    <p class="text-xs text-gray-600 mt-2 flex-1"><?= Text::_('COM_MURUGUARD_PRESET_' . strtoupper($lvl) . '_DESC') ?></p>
-                    <?php if (!empty($plan['changes'])): ?>
-                    <button type="button" class="mg-preset-open" data-mg-preset-open="mg-preset-dlg-<?= $lvl ?>" aria-haspopup="dialog">
-                        <span><?= Text::plural('COM_MURUGUARD_PRESET_CHANGES_N', count($plan['changes'])) ?></span><span aria-hidden="true">›</span>
-                    </button>
-                    <dialog id="mg-preset-dlg-<?= $lvl ?>" class="mg-preset-dlg" aria-labelledby="mg-preset-dlg-<?= $lvl ?>-title">
-                        <div class="mg-preset-dlg-inner">
-                            <div class="mg-preset-dlg-head">
-                                <div>
-                                    <h3 id="mg-preset-dlg-<?= $lvl ?>-title" class="text-base font-bold text-gray-800"><?= $spIcons[$lvl] ?> <?= Text::_('COM_MURUGUARD_PRESET_' . strtoupper($lvl)) ?></h3>
-                                    <p class="text-xs text-gray-500 mt-1"><?= Text::plural('COM_MURUGUARD_PRESET_CHANGES_N', count($plan['changes'])) ?></p>
-                                </div>
-                                <button type="button" class="mg-btn-ghost px-2 py-1 text-sm" data-mg-preset-close aria-label="<?= htmlspecialchars(Text::_('JCLOSE')) ?>">✕</button>
-                            </div>
-                            <ul class="mg-preset-list mg-preset-dlg-body text-gray-600">
-                            <?php foreach ($plan['changes'] as $key => [$from, $to]): ?>
-                            <li><span><?= Text::_(\MuruguardPresets::label($key)) ?></span><span class="whitespace-nowrap"><?= htmlspecialchars($spVal($key, (int) $from)) ?> → <strong><?= htmlspecialchars($spVal($key, (int) $to)) ?></strong></span></li>
-                            <?php endforeach; ?>
-                            </ul>
-                            <div class="mg-preset-dlg-foot">
-                                <button type="button" class="mg-btn-ghost px-4 py-2 text-xs font-semibold" data-mg-preset-close><?= Text::_('JCLOSE') ?></button>
-                                <?php if (!$isOn): ?>
-                                <form action="<?= Route::_('index.php?option=com_muruguard&task=scanner.applypreset', false) ?>" method="post" class="m-0"
-                                      onsubmit="return confirm(<?= htmlspecialchars(json_encode(Text::sprintf('COM_MURUGUARD_PRESET_CONFIRM', Text::_('COM_MURUGUARD_PRESET_' . strtoupper($lvl)), count($plan['changes']))), ENT_QUOTES) ?>);">
-                                    <?= HTMLHelper::_('form.token') ?>
-                                    <input type="hidden" name="preset" value="<?= $lvl ?>">
-                                    <button type="submit" class="mg-btn px-4 py-2 text-xs font-semibold"><?= Text::_('COM_MURUGUARD_PRESET_APPLY') ?></button>
-                                </form>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                    </dialog>
-                    <?php elseif (!$isOn): ?>
-                    <p class="mt-3 text-xs text-gray-500"><?= Text::_('COM_MURUGUARD_PRESET_NO_CHANGES') ?></p>
-                    <?php endif; ?>
-                    <form action="<?= Route::_('index.php?option=com_muruguard&task=scanner.applypreset', false) ?>" method="post" class="mt-4"
-                          onsubmit="return confirm(<?= htmlspecialchars(json_encode(Text::sprintf('COM_MURUGUARD_PRESET_CONFIRM', Text::_('COM_MURUGUARD_PRESET_' . strtoupper($lvl)), count($plan['changes']))), ENT_QUOTES) ?>);">
-                        <?= HTMLHelper::_('form.token') ?>
-                        <input type="hidden" name="preset" value="<?= $lvl ?>">
-                        <button type="submit" class="mg-btn w-full justify-center inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold"<?= ($isOn || empty($plan['changes'])) ? ' disabled' : '' ?>>
-                            <?= $isOn ? '✓ ' . Text::_('COM_MURUGUARD_PRESET_APPLIED_BTN') : Text::_('COM_MURUGUARD_PRESET_APPLY') ?>
-                        </button>
-                    </form>
-                </div>
-                <?php endforeach; ?>
-            </div>
-            <script>
-            (function () {
-                var root = document.getElementById('muru-presets');
-                if (!root) return;
-                var KEY = 'muruguard.presets.collapsed';
-                var toggle = root.querySelector('[data-mg-presets-toggle]');
-                function setCollapsed(on, remember) {
-                    root.classList.toggle('is-collapsed', on);
-                    if (toggle) {
-                        toggle.setAttribute('aria-expanded', on ? 'false' : 'true');
-                        toggle.textContent = toggle.getAttribute(on ? 'data-label-show' : 'data-label-hide');
-                    }
-                    if (remember) { try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {} }
-                }
-                // Open by default; a "hide" choice is remembered in this browser only.
-                try { if (localStorage.getItem(KEY) === '1') setCollapsed(true, false); } catch (e) {}
-                root.addEventListener('click', function (e) {
-                    if (e.target.closest('[data-mg-presets-toggle]')) {
-                        setCollapsed(!root.classList.contains('is-collapsed'), true);
-                        return;
-                    }
-                    // Preset change lists open in a dialog so the cards keep one height.
-                    var open = e.target.closest('[data-mg-preset-open]');
-                    if (open) {
-                        var dlg = document.getElementById(open.getAttribute('data-mg-preset-open'));
-                        if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
-                        return;
-                    }
-                    if (e.target.closest('[data-mg-preset-close]')) {
-                        var d = e.target.closest('dialog');
-                        if (d) d.close();
-                        return;
-                    }
-                    // A click on the backdrop lands on the dialog itself.
-                    if (e.target.tagName === 'DIALOG') e.target.close();
-                });
-            })();
-            </script>
-            <div class="flex flex-wrap items-center justify-between gap-3 mt-4">
-                <div>
-                    <p class="text-xs text-gray-500"><?= Text::_('COM_MURUGUARD_PRESET_NEVER_TOUCHED') ?></p>
-                    <p class="text-xs text-gray-500 mt-1">⭐ <?= Text::_('COM_MURUGUARD_PRESET_PRO_NOTE') ?></p>
-                </div>
-                <?php if (!empty($sp['undo'])): ?>
-                <form action="<?= Route::_('index.php?option=com_muruguard&task=scanner.undopreset', false) ?>" method="post">
-                    <?= HTMLHelper::_('form.token') ?>
-                    <button type="submit" class="mg-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold">↩ <?= Text::_('COM_MURUGUARD_PRESET_UNDO') ?></button>
-                </form>
-                <?php endif; ?>
-            </div>
         </div>
         <?php endif; ?>
 
@@ -2552,63 +2564,6 @@ $htaccessByCategory = ['critical' => [], 'header' => []];
 foreach ($htaccessChecks as $c) { $htaccessByCategory[$c['category']][] = $c; }
 ?>
 
-<!-- Re-scan bar: one compact row on desktop, wraps on narrow screens. -->
-<div class="anim-in flex flex-wrap items-center justify-between gap-2
-            bg-white border border-gray-200 rounded-xl px-5 py-2.5 mb-5 shadow-sm mg-bar mg-bar-top">
-    <div class="flex items-center gap-2 text-[11px] text-gray-600 min-w-0 flex-shrink truncate mg-bar-label">
-        <span class="text-lg flex-shrink-0">🕐</span>
-        <span class="truncate"><?= Text::_('COM_MURUGUARD_LAST_SCANNED_LABEL') ?>
-        <span class="font-bold text-gray-900"><?= date('Y-m-d H:i:s', $this->scanStartedAt) ?></span>
-        <span class="text-gray-300">·</span>
-        <span class="text-gray-400"><?= Text::_('COM_MURUGUARD_CACHED_5MIN') ?></span></span>
-        <?php if ($this->cronEnabled): ?>
-            <span class="text-gray-300 flex-shrink-0">·</span>
-            <button type="button" id="muru-cron-status-badge" class="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-colors" title="<?= Text::_('COM_MURUGUARD_CRON_BADGE_TITLE') ?>">
-                ⏰ <?= Text::_('COM_MURUGUARD_CRON_ON_BADGE') ?>
-            </button>
-        <?php endif; ?>
-        <?php if ($this->componentVersion !== ''): ?>
-            <span class="text-gray-300 flex-shrink-0">·</span>
-            <a href="index.php?option=com_installer&view=update"
-               class="mg-btn flex-shrink-0 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold transition-colors"
-               title="<?= Text::_('COM_MURUGUARD_CHECK_UPDATES_TITLE') ?>">
-                🛡️ v<?= htmlspecialchars($this->componentVersion) ?>
-                <span class="opacity-50">|</span>
-                <?= Text::_('COM_MURUGUARD_CHECK_UPDATES_LINK') ?>
-            </a>
-        <?php endif; ?>
-    </div>
-    <div class="flex items-center gap-2 flex-shrink-0">
-        <form action="index.php?option=com_muruguard&task=scanner.reset" method="post" style="margin:0">
-            <?= HTMLHelper::_('form.token') ?>
-            <button type="submit"
-                    class="mg-btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1 border border-gray-300
-                           rounded-lg text-[11px] font-semibold text-gray-700 bg-white hover:bg-gray-50
-                           transition-colors shadow-sm hover:shadow">
-                ⚙ <?= Text::_('COM_MURUGUARD_CHANGE_SCAN_AREAS') ?>
-            </button>
-        </form>
-        <form action="<?= Route::_($rescanUrl) ?>" method="post" id="muruguard-rescan-form" style="margin:0">
-            <?= HTMLHelper::_('form.token') ?>
-            <button type="submit"
-                    class="mg-btn inline-flex items-center gap-1.5 px-2.5 py-1 border border-indigo-200
-                           rounded-lg text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100
-                           transition-colors shadow-sm hover:shadow">
-                🔄 <?= Text::_('COM_MURUGUARD_RESCAN_NOW') ?>
-            </button>
-        </form>
-        <button type="button" id="muru-open-htaccess-modal"
-                class="mg-btn inline-flex items-center gap-1.5 px-2.5 py-1 border border-emerald-200
-                       rounded-lg text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100
-                       transition-colors shadow-sm hover:shadow">
-            🛡 <?= Text::_('COM_MURUGUARD_TAB_HTACCESS') ?>
-            <?php if ($htaccessCriticalMissing > 0): ?>
-                <span class="inline-flex items-center justify-center min-w-4 h-4 px-1 bg-amber-500 text-white text-[10px] font-bold rounded-full"><?= $htaccessCriticalMissing ?></span>
-            <?php endif; ?>
-        </button>
-    </div>
-</div>
-
 <!-- ══════════════════════════════════════════════════════════════
      .HTACCESS HARDENING MODAL -- opened by #muru-open-htaccess-modal
      above. Read-only advisory; never writes to .htaccess itself.
@@ -2743,7 +2698,8 @@ $cleanableCount = count($cleanableFindings);
 $deletableFindings = array_filter($fileFindings, fn($f) => !$notDeletable($f));
 $deletableCount = count($deletableFindings);
 $deletableHigh = count(array_filter($deletableFindings, fn($f) => $f['confidence'] === 'high'));
-$deletableMed  = $deletableCount - $deletableHigh;
+$deletableLow  = count(array_filter($deletableFindings, fn($f) => ($f['confidence'] ?? '') === 'low'));
+$deletableMed  = $deletableCount - $deletableHigh - $deletableLow;
 $vulnCount = count($dbFindings['vulnerable_extensions'] ?? []);
 $tabs = [
     ['id' => 'files',      'emoji' => '📁', 'title' => Text::_('COM_MURUGUARD_LABEL_SUSPICIOUS_FILES'), 'count' => $deletableCount],
@@ -2760,17 +2716,17 @@ $activeTab = $tabs[0]['id'];
 foreach ($tabs as $t) { if ($t['count'] > 0) { $activeTab = $t['id']; break; } }
 ?>
 <div class="anim-in bg-white border border-gray-200 rounded-xl shadow-sm mb-5 overflow-hidden">
-    <div class="flex flex-wrap gap-1 p-1.5 bg-gray-50 border-b border-gray-100" role="tablist">
+    <div class="flex flex-nowrap gap-1 p-1 bg-gray-50 border-b border-gray-100 overflow-x-auto" role="tablist">
         <?php foreach ($tabs as $t): ?>
             <button type="button"
-                    class="muru-tab flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors"
+                    class="muru-tab flex flex-shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors"
                     data-tab="<?= $t['id'] ?>" role="tab">
                 <span><?= $t['emoji'] ?></span>
                 <span><?= $t['title'] ?></span>
                 <?php if ($t['count'] > 0): ?>
-                    <span class="muru-tab-badge inline-flex items-center justify-center min-w-5 h-5 px-1.5 bg-red-500 text-white text-[10px] font-bold rounded-full"><?= $t['count'] ?></span>
+                    <span class="muru-tab-badge inline-flex items-center justify-center min-w-4 h-4 px-1 bg-red-500 text-white text-[10px] font-bold rounded-full"><?= $t['count'] ?></span>
                 <?php else: ?>
-                    <span class="muru-tab-badge inline-flex items-center justify-center w-5 h-5 bg-green-500 text-white text-[10px] font-bold rounded-full">✓</span>
+                    <span class="muru-tab-badge inline-flex items-center justify-center w-4 h-4 bg-green-500 text-white text-[10px] font-bold rounded-full">✓</span>
                 <?php endif; ?>
             </button>
         <?php endforeach; ?>
@@ -2834,6 +2790,8 @@ function muru_render_file_row(array $f, bool $showCleanPreview = false, bool $sh
     $isProtectedEntry = \MuruguardHelper::isProtectedEntryPath($f['rel'], \MuruguardHelper::getSignatures(), $f['abs'] ?? null, $registeredTemplates);
     $reasonsList = $f['reasons'] ?? [$f['reason']];
     $blocksHtml  = array_map(fn($r) => \MuruguardHelper::formatReasonForDisplay($r), $reasonsList);
+    $reviewHtml  = \MuruguardHelper::formatContentReviewForDisplay($f);
+    if ($reviewHtml !== '') $blocksHtml[] = $reviewHtml;
     $diffHtml = null;
     if ($showCleanPreview && $f['type'] !== 'dir') {
         $diffHtml = \MuruguardHelper::previewCleanDiff($f['abs']);
@@ -2841,7 +2799,7 @@ function muru_render_file_row(array $f, bool $showCleanPreview = false, bool $sh
     }
     $reasonsJson = htmlspecialchars(json_encode($blocksHtml), ENT_QUOTES);
     ?>
-    <tr class="muru-paginated-row hover:bg-gray-50/60 transition-colors <?= $f['confidence']==='high' ? 'bg-red-50/30' : '' ?>" data-row-index="<?= $rowIndex ?>">
+    <tr class="muru-paginated-row hover:bg-gray-50/60 transition-colors <?= $f['confidence']==='high' ? 'bg-red-50/30' : '' ?>" data-level="<?= htmlspecialchars((string) $f['confidence']) ?>" data-row-index="<?= $rowIndex ?>">
         <td class="px-4 py-3">
             <?php if ($showCheckbox): ?>
             <input type="checkbox" class="muru-file-chk w-4 h-4 rounded border-gray-300"
@@ -2878,10 +2836,16 @@ function muru_render_file_row(array $f, bool $showCleanPreview = false, bool $sh
             </span>
         </td>
         <td class="px-4 py-3">
+            <?php $reviewNote = (string) ($f['review'] ?? ''); ?>
             <?php if ($f['confidence']==='high'): ?>
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">🔴 <?= Text::_('COM_MURUGUARD_CONFIDENCE_HIGH') ?></span>
+            <?php elseif ($f['confidence']==='low'): ?>
+                <span class="min-w-[80px] text-center inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-green-100 text-green-700"<?= $reviewNote !== '' ? ' title="' . htmlspecialchars($reviewNote) . '"' : '' ?>>🟢 <?= Text::_('COM_MURUGUARD_CONFIDENCE_LOW') ?></span>
             <?php else: ?>
-                <span class="min-w-[80px] text-center inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-700">🟡 <?= Text::_('COM_MURUGUARD_CONFIDENCE_MEDIUM') ?></span>
+                <span class="min-w-[80px] text-center inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-700"<?= $reviewNote !== '' ? ' title="' . htmlspecialchars($reviewNote) . '"' : '' ?>>🟡 <?= Text::_('COM_MURUGUARD_CONFIDENCE_MEDIUM') ?></span>
+            <?php endif; ?>
+            <?php if ($reviewNote !== ''): ?>
+                <div class="mt-1 text-[10px] font-semibold <?= $f['confidence']==='low' ? 'text-green-700' : 'text-gray-500' ?>" title="<?= htmlspecialchars($reviewNote) ?>">🔍 <?= Text::_('COM_MURUGUARD_CONTENT_REVIEWED') ?></div>
             <?php endif; ?>
         </td>
         <td class="px-4 py-3 text-xs">
@@ -2901,7 +2865,35 @@ function muru_render_file_row(array $f, bool $showCleanPreview = false, bool $sh
         </td>
         <td class="px-4 py-3 text-xs text-gray-500"><?= \MuruguardHelper::humanSize($f['size']) ?></td>
         <td class="px-4 py-3 text-xs text-gray-400"><?= $f['mtime'] ? date('Y-m-d H:i',$f['mtime']) : '—' ?></td>
-        <td class="px-4 py-3"><?php muru_mark_safe_button('file', $f['rel'], $reasonsList, $canEdit); ?></td>
+        <td class="px-4 py-3">
+            <?php
+            // auto_prepend_file / auto_append_file line: remove just that line, or approve it (a host's own loader).
+            $prependLine = null;
+            if ($canEdit && ($f['type'] ?? '') !== 'dir') {
+                foreach ($reasonsList as $r) {
+                    if (is_string($r) && preg_match('/^Sets auto_(?:prepend|append)_file /', $r)) {
+                        require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/prependfix.php';
+                        $pfText = @file_get_contents($f['abs'] ?? '', false, null, 0, 8192);
+                        $pfLines = is_string($pfText) ? \MuruguardPrependFix::findLines($pfText) : [];
+                        foreach ($pfLines as $pl) { if (!\MuruguardPrependFix::isApproved($pl['hash'])) { $prependLine = $pl; break; } }
+                        break;
+                    }
+                }
+            }
+            if ($prependLine !== null):
+                $pfKey = htmlspecialchars(\MuruguardHelper::encodeFindingKey((string) $f['rel']));
+            ?>
+            <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+                <button type="button" class="muru-prepend-fix inline-flex items-center gap-1 h-7 px-2 rounded-lg border border-red-200 bg-red-50 text-[11px] font-medium text-red-700 hover:bg-red-100 transition-colors whitespace-nowrap"
+                        data-fix="remove" data-target="<?= $pfKey ?>" data-hash="<?= htmlspecialchars($prependLine['hash']) ?>"
+                        title="<?= htmlspecialchars(Text::sprintf('COM_MURUGUARD_PREPEND_REMOVE_TITLE', $prependLine['text'])) ?>">✂️ <?= Text::_('COM_MURUGUARD_PREPEND_REMOVE_BTN') ?></button>
+                <button type="button" class="muru-prepend-fix inline-flex items-center gap-1 h-7 px-2 rounded-lg border border-gray-200 bg-white text-[11px] font-medium text-gray-600 hover:bg-gray-50 transition-colors whitespace-nowrap"
+                        data-fix="approve" data-target="<?= $pfKey ?>" data-hash="<?= htmlspecialchars($prependLine['hash']) ?>"
+                        title="<?= htmlspecialchars(Text::_('COM_MURUGUARD_PREPEND_APPROVE_TITLE')) ?>">👍 <?= Text::_('COM_MURUGUARD_PREPEND_APPROVE_BTN') ?></button>
+            </div>
+            <?php endif; ?>
+            <?php muru_mark_safe_button('file', $f['rel'], $reasonsList, $canEdit); ?>
+        </td>
     </tr>
     <?php
 }
@@ -2936,8 +2928,13 @@ function muru_render_file_row(array $f, bool $showCleanPreview = false, bool $sh
             <span></span>
             <?php endif; ?>
             <div class="flex items-center gap-2 text-xs text-gray-500">
-                <span class="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 rounded-full font-semibold">🔴 <?= Text::sprintf('COM_MURUGUARD_COUNT_HIGH', $deletableHigh) ?></span>
-                <span class="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full font-semibold">🟡 <?= Text::sprintf('COM_MURUGUARD_COUNT_MEDIUM', $deletableMed) ?></span>
+                <span class="text-gray-400"><?= Text::_('COM_MURUGUARD_FILES_FILTER_LABEL') ?></span>
+                <button type="button" class="muru-files-filter inline-flex items-center gap-1 px-2 py-0.5 bg-gray-100 text-gray-700 rounded-full font-semibold is-active" data-filter="" aria-pressed="true"><?= Text::_('COM_MURUGUARD_FILES_FILTER_ALL') ?></button>
+                <button type="button" class="muru-files-filter inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 rounded-full font-semibold" data-filter="high" aria-pressed="false">🔴 <?= Text::sprintf('COM_MURUGUARD_COUNT_HIGH', $deletableHigh) ?></button>
+                <button type="button" class="muru-files-filter inline-flex items-center gap-1 px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full font-semibold" data-filter="medium" aria-pressed="false">🟡 <?= Text::sprintf('COM_MURUGUARD_COUNT_MEDIUM', $deletableMed) ?></button>
+                <?php if ($deletableLow > 0): ?>
+                <button type="button" class="muru-files-filter inline-flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-700 rounded-full font-semibold" data-filter="low" aria-pressed="false">🟢 <?= Text::sprintf('COM_MURUGUARD_COUNT_LOW', $deletableLow) ?></button>
+                <?php endif; ?>
             </div>
         </div>
         <?php muru_pagination_controls('muru-files-tbody', $deletableCount); ?>
@@ -3456,6 +3453,25 @@ $severityBadge = [
 </div><!-- /#muru-main-content -->
 
 </div><!-- #muruguard-root -->
+<script>
+// Suspicious Files & Folders: show only High or only Medium findings (all rows of the filtered level, ignoring paging).
+window.muruFilterFiles = function (btn) {
+    var tb = document.getElementById('muru-files-tbody');
+    if (!tb) return;
+    var f = btn.getAttribute('data-filter') || '';
+    if (f) tb.setAttribute('data-filter', f); else tb.removeAttribute('data-filter');
+    document.querySelectorAll('.muru-files-filter').forEach(function (b) {
+        var on = b === btn;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+};
+document.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.muru-files-filter') : null;
+    if (btn && !btn.hasAttribute('onclick')) window.muruFilterFiles(btn);
+});
+</script>
+
 
 <script>
 // Declared here, OUTSIDE the IIFE below, so both the "Mark as Safe"
@@ -3586,6 +3602,40 @@ var muruFpToken = <?= json_encode(\Joomla\CMS\Session\Session::getFormToken()) ?
             el.classList.add('bg-green-500');
         }
     }
+
+    // auto_prepend_file / auto_append_file: remove just that line, or approve it (scanner.prependfix, JSON).
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('.muru-prepend-fix');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (btn.disabled) return;
+        var fix = btn.getAttribute('data-fix');
+        var question = fix === 'remove' ? <?= json_encode(Text::_('COM_MURUGUARD_PREPEND_REMOVE_CONFIRM')) ?> : <?= json_encode(Text::_('COM_MURUGUARD_PREPEND_APPROVE_CONFIRM')) ?>;
+        if (!confirm(question + '\n\n' + (btn.getAttribute('title') || ''))) return;
+        btn.disabled = true;
+        var body = new URLSearchParams();
+        body.set('target', btn.getAttribute('data-target'));
+        body.set('hash', btn.getAttribute('data-hash'));
+        body.set('fix', fix);
+        body.set(muruFpToken, '1');
+        fetch('index.php?option=com_muruguard&task=scanner.prependfix', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString(),
+        }).then(function (res) { return res.json().catch(function () { return null; }); }).then(function (data) {
+            alert((data && data.message) || <?= json_encode(Text::_('COM_MURUGUARD_PREPEND_FAILED')) ?>);
+            if (data && data.ok) {
+                var row = btn.closest('tr');
+                if (row) row.remove();
+            } else {
+                btn.disabled = false;
+            }
+        }).catch(function () {
+            alert(<?= json_encode(Text::_('COM_MURUGUARD_PREPEND_FAILED')) ?>);
+            btn.disabled = false;
+        });
+    });
 
     document.addEventListener('click', function (e) {
         var btn = e.target.closest('.muru-mark-safe-btn');
@@ -3779,8 +3829,10 @@ var muruFpToken = <?= json_encode(\Joomla\CMS\Session\Session::getFormToken()) ?
     // Settings is mutually exclusive with the dashboard content --
     // opening it closes the other one first, so at most one of the two
     // is ever visible.
+    var topBar = document.getElementById('muru-topbar'); // the scan action bar sits above the notices, outside mainContent
     function hideAllPanels() {
         if (mainContent) mainContent.classList.add('hidden');
+        if (topBar) topBar.classList.add('hidden');
         if (settingsPanel) settingsPanel.classList.add('hidden');
         if (newsletterBanner) newsletterBanner.classList.add('hidden');
         if (versionBadgeWrap) versionBadgeWrap.classList.add('hidden');
@@ -3796,6 +3848,7 @@ var muruFpToken = <?= json_encode(\Joomla\CMS\Session\Session::getFormToken()) ?
     function closeSettings() {
         hideAllPanels();
         if (mainContent) mainContent.classList.remove('hidden');
+        if (topBar) topBar.classList.remove('hidden');
         if (newsletterBanner) newsletterBanner.classList.remove('hidden');
         if (versionBadgeWrap) versionBadgeWrap.classList.remove('hidden');
         if (insightsWrap) insightsWrap.classList.remove('hidden');
@@ -4224,8 +4277,9 @@ function muruOpenCodeModal(btn) {
     var blocks  = [];
     try { blocks = JSON.parse(btn.getAttribute('data-reasons') || '[]'); } catch (err) { blocks = []; }
 
-    badge.textContent = conf === 'high' ? '🔴 High confidence' : '🟡 Needs manual review';
-    badge.className = conf === 'high' ? 'high' : 'medium';
+    badge.textContent = conf === 'high' ? '🔴 High confidence'
+        : (conf === 'low' ? '🟢 Low: content reviewed' : '🟡 Needs manual review');
+    badge.className = conf === 'high' ? 'high' : (conf === 'low' ? 'low' : 'medium');
     pathEl.textContent = btn.getAttribute('data-path') || '';
     // blocks[] is pre-rendered, escaped HTML built server-side in
     // MuruguardHelper::formatReasonForDisplay() / formatCleanPreview() --

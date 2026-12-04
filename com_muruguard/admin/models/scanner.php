@@ -1707,6 +1707,8 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
                 $isKnownSafeEntry = !$isDir && in_array($relCheck, $sig['KNOWN_SAFE_RELATIVE_FILES'], true);
                 $flagged = false;
                 $reasons = [];
+                $uploadExecReason = null; // set when the upload-folder executable rule fires
+                $contentHit = false;
 
                 // iconfont strict allow-list -- file TYPE is checked at
                 // ANY depth inside an iconfont/ tree (icomoon/, css/,
@@ -1806,7 +1808,8 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
                             && MuruguardHelper::isHikashopMailTemplatePath($relCheck, $registeredComponents);
                         if (!$isKnownSafeEntry && !$isBlankStub && !$isJoomlaCacheFile && !$isRegisteredExtensionSnapshot && !$isJedCheckerOwnZipSnapshot && !$isHikashopMailTemplate && in_array($ext, $sig['EXEC_EXTS'], true)) {
                             $flagged = true;
-                            $reasons[] = "Executable file (.$ext) inside an upload directory — these should never contain runnable code.";
+                            $uploadExecReason = "Executable file (.$ext) inside an upload directory — these should never contain runnable code.";
+                            $reasons[] = $uploadExecReason;
                         }
                         if ($basename === '.htaccess') {
                             $contents = @file_get_contents($path, false, null, 0, 4096);
@@ -1843,6 +1846,7 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
                         $reasons = MuruguardHelper::filterStubProtectedDataCacheExemptions($relCheck, $reasons, $path);
                         if (!empty($reasons)) {
                             $flagged = true;
+                            $contentHit = true;
                         }
                     }
                 }
@@ -1925,7 +1929,16 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
                     // than staying silently suppressed forever.
                     $fingerprint = MuruguardHelper::fingerprintReasons($reasons);
                     if (!MuruguardHelper::isFalsePositive($falsePositives, 'file', $relCheck, $fingerprint)) {
-                        MuruguardHelper::recordFinding($this->fileFindings, $path, $this->root, $reasons, $isDir);
+                        // Second look, by content, at a file whose ONLY finding is the upload-folder
+                        // executable rule, after the content-signature scan read it and found
+                        // nothing. Any other reason keeps the normal severity.
+                        $contentReview = null;
+                        if (!$isDir && $uploadExecReason !== null && $reasons === [$uploadExecReason] && !$contentHit) {
+                            $contentReview = MuruguardHelper::assessUploadExecutable(
+                                $path, strtolower(pathinfo($path, PATHINFO_EXTENSION)), (int) $maxSize
+                            );
+                        }
+                        MuruguardHelper::recordFinding($this->fileFindings, $path, $this->root, $reasons, $isDir, $contentReview);
                     }
                 }
                 });
@@ -2566,6 +2579,62 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
 
         MuruguardCompat::getSession()->set('muruguard.filefindings', null);
         return $flash;
+    }
+
+    /**
+     * Fixes one auto_prepend_file / auto_append_file line found by the scan: 'remove' takes just that line out of the
+     * .htaccess / .user.ini / php.ini (a timestamped .bak copy is written next to it first, the result is re-read to
+     * confirm, and the old content is put back on any failure); 'approve' stores the line as expected (a host's own
+     * loader) so it is not reported again until it changes. Only a file the current scan flagged, inside the site,
+     * never through a symlink.
+     *
+     * @return array{ok:bool,message:string}
+     */
+    public function fixPrependLine(string $relPath, string $hash, string $action): array
+    {
+        require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/prependfix.php';
+        if (!in_array($action, ['remove', 'approve'], true) || !preg_match('/^[a-f0-9]{64}$/', $hash)) {
+            return ['ok' => false, 'message' => Text::_('COM_MURUGUARD_PREPEND_INVALID')];
+        }
+        $this->fileFindings = $this->getFileFindings();
+        if (!isset($this->fileFindings[$relPath])) return ['ok' => false, 'message' => Text::_('COM_MURUGUARD_PREPEND_NOT_FLAGGED')];
+        if (!in_array(strtolower(basename($relPath)), \MuruguardPrependFix::FILES, true)) {
+            return ['ok' => false, 'message' => Text::_('COM_MURUGUARD_PREPEND_WRONG_FILE')];
+        }
+
+        $rootReal = realpath($this->root);
+        $abs = realpath($this->root . '/' . $relPath);
+        if ($abs === false || !is_file($abs)) return ['ok' => false, 'message' => Text::_('COM_MURUGUARD_PREPEND_GONE')];
+        if (is_link($this->root . '/' . $relPath) || str_replace('\\', '/', $abs) !== str_replace('\\', '/', $rootReal) . '/' . $relPath) {
+            return ['ok' => false, 'message' => Text::_('COM_MURUGUARD_PREPEND_LINK')];
+        }
+        $before = @file_get_contents($abs);
+        if ($before === false) return ['ok' => false, 'message' => Text::_('COM_MURUGUARD_PREPEND_UNREADABLE')];
+        $line = null;
+        foreach (\MuruguardPrependFix::findLines($before) as $l) {
+            if (hash_equals($l['hash'], $hash)) { $line = $l; break; }
+        }
+        if ($line === null) return ['ok' => false, 'message' => Text::_('COM_MURUGUARD_PREPEND_CHANGED')];
+
+        if ($action === 'approve') {
+            $user = MuruguardCompat::getUser();
+            $ok = \MuruguardPrependFix::approve($line['text'], (string) ($user->username ?? ''));
+            if ($ok) MuruguardCompat::getSession()->set('muruguard.filefindings', null);
+            return ['ok' => $ok, 'message' => Text::_($ok ? 'COM_MURUGUARD_PREPEND_APPROVED' : 'COM_MURUGUARD_PREPEND_APPROVE_FAILED')];
+        }
+
+        $plan = \MuruguardPrependFix::removeLines($before, [$hash]);
+        if ($plan['removed'] === []) return ['ok' => false, 'message' => Text::_('COM_MURUGUARD_PREPEND_CHANGED')];
+        if (!is_writable($abs)) return ['ok' => false, 'message' => Text::_('COM_MURUGUARD_PREPEND_NOT_WRITABLE')];
+        $backup = $abs . '.muruguard-' . date('Ymd-His') . '.bak';
+        if (@copy($abs, $backup) === false) return ['ok' => false, 'message' => Text::_('COM_MURUGUARD_PREPEND_NO_BACKUP')];
+        clearstatcache(true, $abs);
+        if (@file_put_contents($abs, $plan['content'], LOCK_EX) === false || @file_get_contents($abs) !== $plan['content']) {
+            @file_put_contents($abs, $before, LOCK_EX);
+            return ['ok' => false, 'message' => Text::_('COM_MURUGUARD_PREPEND_WRITE_FAILED')];
+        }
+        MuruguardCompat::getSession()->set('muruguard.filefindings', null);
+        return ['ok' => true, 'message' => Text::sprintf('COM_MURUGUARD_PREPEND_REMOVED', $line['directive'], $relPath, basename($backup))];
     }
 
     public function cleanMenuXss(array $ids): array

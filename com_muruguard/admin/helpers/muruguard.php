@@ -2548,6 +2548,26 @@ class MuruguardHelper
     }
 
     /**
+     * Whether the template folder that contains $absPath (walking $depthAfterTop levels up) has a templateDetails.xml
+     * that declares a template for the same client (site or administrator). Read once per folder (first 4 KB).
+     */
+    private static function isTemplateManifestFolder(string $absPath, int $depthAfterTop, int $clientId): bool
+    {
+        $root = $absPath;
+        for ($i = 0; $i < $depthAfterTop; $i++) $root = dirname($root);
+        static $cache = [];
+        $key = $root . '|' . $clientId;
+        if (array_key_exists($key, $cache)) return $cache[$key];
+        $xml = @file_get_contents($root . '/templateDetails.xml', false, null, 0, 4096);
+        if (!is_string($xml) || !preg_match('/<extension\b[^>]*\btype\s*=\s*["\']template["\']/i', $xml)) return $cache[$key] = false;
+        $declaredAdmin = (bool) preg_match('/<extension\b[^>]*\bclient\s*=\s*["\']administrator["\']/i', $xml);
+        return $cache[$key] = ($declaredAdmin === ($clientId === 1));
+    }
+
+    /** Per-request cache for the templateDetails.xml check below, keyed by template folder absolute path -- avoids re-stat()ing the same folder once per file inside it. */
+    private static array $templateManifestCache = [];
+
+    /**
      * Flags anything sitting inside a top-level templates/<name> or
      * administrator/templates/<name> folder whose <name> matches the same
      * auto-generated "tmpl_xxxxxx" junk-naming pattern checked against
@@ -2564,9 +2584,6 @@ class MuruguardHelper
      * folder itself and everything inside it, at any depth, regardless of
      * scan mode.
      */
-    /** Per-request cache for the templateDetails.xml check below, keyed by template folder absolute path -- avoids re-stat()ing the same folder once per file inside it. */
-    private static array $templateManifestCache = [];
-
     public static function checkJunkTemplateFolder(string $relPath, array $sig, ?string $absPath = null, ?array $registeredTemplates = null): ?string
     {
         $relPath = ltrim(str_replace('\\', '/', $relPath), '/');
@@ -2669,6 +2686,16 @@ class MuruguardHelper
 
         if ($registryProblem === null && !$junkName && !$noManifest) {
             return null;
+        }
+
+        // A template copied onto the server (FTP, a migration, a restored backup) has a real template manifest and an
+        // ordinary name but no #__extensions row. Report that once, on the template's own folder, instead of on every
+        // file inside it; the content scan still checks each file for malicious code. A disabled row (the attack above),
+        // a junk name or a missing manifest keep the strict per-file report below.
+        if ($registryProblem !== null && !$junkName && !$noManifest && strpos($registryProblem, 'no matching') === 0
+            && $absPath !== null && self::isTemplateManifestFolder($absPath, $depthAfterTop, $clientId)) {
+            if ($depthAfterTop > 0) return null;
+            return "Template \"{$topFolder}\" is on disk with a valid manifest but is not registered in Joomla (no #__extensions row) -- usually a template copied by FTP or a migration instead of installed. If it is yours, install its package once in System > Install > Extensions so Joomla registers it, or mark this folder as safe.";
         }
 
         if ($registryProblem !== null) {
@@ -2921,9 +2948,16 @@ class MuruguardHelper
         if (!preg_match_all('/^\s*(?:php_(?:admin_)?value\s+)?(auto_(?:prepend|append)_file)\s*(?:=\s*)?["\']?([^"\'\r\n;]*)/im', $content, $all, PREG_SET_ORDER)) {
             return null;
         }
+        // Lines an administrator approved (a host's own firewall loader, for example) are skipped until they change.
+        if (!class_exists('MuruguardPrependFix', false)) require_once __DIR__ . '/prependfix.php';
+        $approved = [];
+        foreach (\MuruguardPrependFix::findLines($content) as $line) {
+            if (\MuruguardPrependFix::isApproved($line['hash'])) $approved[strtolower($line['directive']) . '|' . $line['target']] = true;
+        }
         foreach ($all as $m) {
             $target = trim($m[2]);
             if ($target === '' || strtolower($target) === 'none') continue;
+            if (isset($approved[strtolower($m[1]) . '|' . $target])) continue;
             return "Sets {$m[1]} to \"" . mb_substr($target, 0, 200) . "\", so PHP runs that file before or after every page on the site — a common way to keep a backdoor running after the visible file is removed. Check that this file is expected.";
         }
         return null;
@@ -4214,6 +4248,281 @@ class MuruguardHelper
     }
 
     /**
+     * Second look at a PHP file that the "executable file inside an upload directory"
+     * structural check flagged: tokenizes it (so comments and string contents never
+     * count as code) and decides whether it is plainly inert -- a config array, a
+     * dynamic-CSS template, a version constant -- or does anything a dropper or
+     * webshell would need. Only an inert file may have its finding lowered from
+     * medium to low; anything doubtful keeps its current severity. The structural
+     * finding itself is never removed, so a person still sees every such file.
+     *
+     * The caller must only use a 'benign' verdict when the content-signature scan
+     * also read this file and found nothing.
+     *
+     * @return array{benign: bool, note: string, why: string, line: int, code: string, checks: string[]}
+     *         note is the one-line summary; why/line/code point at what kept the severity
+     *         (line 0 and empty code when nothing did); checks lists what was looked for.
+     */
+    public static function assessUploadExecutable(string $path, string $ext, int $maxSize): array
+    {
+        $v = self::assessUploadExecutableCore($path, $ext, $maxSize);
+        $v += ['why' => '', 'line' => 0];
+        $v['code'] = '';
+        if ($v['line'] > 0) {
+            // The offending line itself, so the reviewer sees the code and not just a rule name.
+            $fh = @fopen($path, 'rb');
+            if ($fh) {
+                for ($n = 1; ($l = fgets($fh)) !== false; $n++) {
+                    if ($n === $v['line']) {
+                        $l = rtrim($l, "\r\n");
+                        $v['code'] = strlen($l) > 400 ? substr($l, 0, 400) . '…' : $l;
+                        break;
+                    }
+                }
+                fclose($fh);
+            }
+        }
+        $v['checks'] = self::uploadExecChecks();
+        return $v;
+    }
+
+    /** What assessUploadExecutable() looks for, in plain words, for the modal. */
+    public static function uploadExecChecks(): array
+    {
+        return [
+            'Parsed as PHP code, so comments and text inside strings are not counted',
+            'No command execution (eval, system, exec, shell_exec, backticks, assert)',
+            'No hidden-code decoding (base64_decode, gzinflate, str_rot13, hex strings)',
+            'No calls through a variable or built-up name ($f(), "sys"."tem"())',
+            'No writing, moving or deleting files, no uploads',
+            'No network or mail calls',
+            'Includes only fixed paths to PHP files',
+            'No short open tags, packed long lines or binary data',
+            'Request data is not passed to file or header functions',
+        ];
+    }
+
+    private static function assessUploadExecutableCore(string $path, string $ext, int $maxSize): array
+    {
+        // Only the PHP extensions whose content scanFileContent() actually reads,
+        // so "the signature scan found nothing" really means it looked.
+        if (!in_array($ext, ['php', 'phtml', 'php3', 'php4', 'php5', 'php7', 'pht'], true)) return self::uploadExecVerdict('the .' . $ext . ' extension is not content-scanned');
+        if (!function_exists('token_get_all') || !defined('TOKEN_PARSE')) return self::uploadExecVerdict('the PHP tokenizer extension is not available');
+        if (!is_file($path) || is_link($path)) return self::uploadExecVerdict('not a regular file');
+        $size = @filesize($path);
+        if ($size === false || $size === 0 || $size > $maxSize || $size > 1048576) return self::uploadExecVerdict('file is empty or too large to review');
+        $src = @file_get_contents($path);
+        if ($src === false || strlen($src) !== $size) return self::uploadExecVerdict('file could not be read in full');
+
+        // Text only: NUL bytes or more than a few control bytes mean binary or packed data.
+        if (strpos($src, "\0") !== false) return self::uploadExecVerdict('contains binary data');
+        $ctrl = preg_match_all('/[\x01-\x08\x0B\x0C\x0E-\x1F\x7F]/', $src);
+        if ($ctrl === false || $ctrl > 8) return self::uploadExecVerdict('contains binary control bytes');
+        // Packed or minified code hides on very long lines.
+        foreach (preg_split('/\R/', $src) as $line) {
+            if (strlen($line) > 3000) return self::uploadExecVerdict('has a line over 3000 characters (packed or minified code)');
+        }
+
+        try {
+            $raw = token_get_all($src, TOKEN_PARSE);
+        } catch (\Throwable $e) {
+            return self::uploadExecVerdict('does not parse as valid PHP');
+        }
+
+        $t = [];
+        foreach ($raw as $tok) {
+            if (is_array($tok) && in_array($tok[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) continue;
+            $t[] = $tok;
+        }
+        $id   = static fn ($x) => is_array($x) ? $x[0] : null;
+        $text = static fn ($x) => is_array($x) ? $x[1] : $x;
+        $nameIds = [T_STRING];
+        foreach (['T_NAME_FULLY_QUALIFIED', 'T_NAME_QUALIFIED', 'T_NAME_RELATIVE'] as $c) {
+            if (defined($c)) $nameIds[] = constant($c);
+        }
+        $memberOps = [T_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW, T_CONST];
+        if (defined('T_NULLSAFE_OBJECT_OPERATOR')) $memberOps[] = T_NULLSAFE_OBJECT_OPERATOR;
+
+        // Calls a static asset or loader in an upload folder has no business making.
+        $risky = array_flip([
+            // code execution
+            'assert', 'system', 'exec', 'shell_exec', 'passthru', 'popen', 'proc_open', 'pcntl_exec',
+            'create_function', 'call_user_func', 'call_user_func_array', 'forward_static_call',
+            'forward_static_call_array', 'dl',
+            // decoding / deobfuscation
+            'base64_decode', 'gzinflate', 'gzuncompress', 'gzdecode', 'str_rot13', 'convert_uudecode',
+            'hex2bin', 'strrev', 'unserialize',
+            // variable injection
+            'extract', 'parse_str', 'mb_parse_str', 'import_request_variables',
+            // writing, moving or deleting files
+            'file_put_contents', 'fwrite', 'fputs', 'move_uploaded_file', 'copy', 'rename', 'unlink',
+            'rmdir', 'mkdir', 'chmod', 'chown', 'touch', 'symlink', 'link', 'tempnam', 'tmpfile',
+            // network and mail
+            'fsockopen', 'pfsockopen', 'socket_create', 'stream_socket_client', 'stream_socket_server',
+            'curl_init', 'curl_exec', 'curl_multi_exec', 'mail', 'imap_open',
+            // runtime tampering
+            'ini_set', 'ini_alter', 'putenv', 'ignore_user_abort', 'set_include_path',
+            'register_shutdown_function', 'register_tick_function', 'set_error_handler',
+            'set_exception_handler', 'ob_start', 'spl_autoload_register', 'stream_wrapper_register',
+            // callback runners that accept a function name as a string
+            'array_map', 'array_filter', 'array_walk', 'array_walk_recursive', 'array_reduce',
+            'usort', 'uasort', 'uksort', 'iterator_apply', 'preg_replace_callback',
+            'preg_replace_callback_array', 'mb_ereg_replace_callback', 'mb_ereg_replace', 'mb_eregi_replace',
+            'array_udiff', 'array_udiff_assoc', 'array_udiff_uassoc', 'array_uintersect',
+            'array_uintersect_assoc', 'array_uintersect_uassoc', 'array_diff_uassoc', 'array_diff_ukey',
+            'array_intersect_uassoc', 'array_intersect_ukey', 'session_set_save_handler',
+            'header_register_callback', 'stream_filter_register', 'assert_options',
+            // process control
+            'posix_kill', 'posix_setuid', 'posix_setgid', 'proc_terminate',
+            // char-by-char string building
+            'chr', 'pack',
+        ]);
+        $riskyClasses = array_flip(['reflectionfunction', 'reflectionmethod', 'reflectionclass', 'reflectionobject',
+            'closure', 'splfileobject', 'ziparchive', 'phar', 'pharfileinfo']);
+        // File and output functions that are harmless with fixed arguments but become arbitrary
+        // file read or header injection when fed request data.
+        $inputSensitive = array_flip(['readfile', 'file_get_contents', 'fopen', 'file', 'fpassthru', 'show_source',
+            'highlight_file', 'php_strip_whitespace', 'scandir', 'glob', 'opendir', 'dir', 'header', 'setcookie',
+            'parse_ini_file', 'simplexml_load_file', 'getimagesize']);
+        $superglobals = array_flip(['$_GET', '$_POST', '$_REQUEST', '$_COOKIE', '$_FILES', '$_SERVER', '$_ENV', '$GLOBALS']);
+
+        $n = count($t);
+        $gotos = 0;
+        $line = 1;
+        for ($i = 0; $i < $n; $i++) {
+            $cur  = $t[$i];
+            $cid  = $id($cur);
+            $next = $t[$i + 1] ?? null;
+            $prev = $t[$i - 1] ?? null;
+            if (is_array($cur)) $line = $cur[2];
+
+            // Text outside the PHP tags that a server with short_open_tag (or PHP 5's script tag) would still run.
+            if ($cid === T_INLINE_HTML && preg_match('/<\?(?!xml\b)|<script\b[^>]*language\s*=\s*["\']?php/i', $text($cur))) {
+                return self::uploadExecVerdict('has a short open tag or PHP script tag that some servers execute', $cur);
+            }
+            // use function system as s;  -> s('id')
+            if ($cid === T_USE && $id($next) === T_FUNCTION) {
+                return self::uploadExecVerdict('imports a function with "use function" (can call it under another name)', $cur);
+            }
+            if ($cid === T_STRING && strtoupper($text($cur)) === 'FILTER_CALLBACK') {
+                return self::uploadExecVerdict('uses FILTER_CALLBACK', $cur);
+            }
+
+            if ($cid === T_EVAL) return self::uploadExecVerdict('uses eval()', $cur);
+            if ($cid === T_HALT_COMPILER) return self::uploadExecVerdict('uses __halt_compiler() (hidden data after code)', $cur);
+            if ($cur === '`') return self::uploadExecVerdict('uses the backtick shell operator', $line);
+            if ($cur === '$') return self::uploadExecVerdict('uses variable variables', $line);
+            if ($cid === T_DOLLAR_OPEN_CURLY_BRACES) return self::uploadExecVerdict('uses ${...} variable variables', $cur);
+            if ($cid === T_GOTO && ++$gotos > 2) return self::uploadExecVerdict('uses goto repeatedly (control-flow obfuscation)', $cur);
+
+            // Anything directly called that is not a plain name: $f(), $a['f'](), ('sys'.'tem')(), 'system'()
+            if ($next === '(' && ($cid === T_VARIABLE || $cid === T_CONSTANT_ENCAPSED_STRING || $cur === ']' || $cur === '}')) {
+                // "function ($x) use (...)" and similar never put these before "(", so any hit is a dynamic call.
+                return self::uploadExecVerdict('calls a function through a variable or string', $line);
+            }
+            if ($next === '(' && $cur === ')') {
+                // ")(" calls the result of an expression, e.g. ('sys'.'tem')('id').
+                return self::uploadExecVerdict('calls the result of an expression as a function', $line);
+            }
+            // Dynamic member names: $o->$m(), Foo::$m(), $o->{'m'}()
+            if (in_array($cid, [T_OBJECT_OPERATOR, T_DOUBLE_COLON], true) || (defined('T_NULLSAFE_OBJECT_OPERATOR') && $cid === T_NULLSAFE_OBJECT_OPERATOR)) {
+                if ($next === '{') return self::uploadExecVerdict('uses a computed member name', $line);
+                if ($id($next) === T_VARIABLE && ($t[$i + 2] ?? null) === '(') return self::uploadExecVerdict('calls a method whose name is a variable', $next);
+            }
+            // new $class, new ReflectionFunction(...)
+            if ($cid === T_NEW) {
+                if ($id($next) === T_VARIABLE || $next === '(') return self::uploadExecVerdict('instantiates a class whose name is computed', $cur);
+                if (in_array($id($next), $nameIds, true) && isset($riskyClasses[strtolower(ltrim($text($next), '\\'))])) return self::uploadExecVerdict('instantiates ' . $text($next), $cur);
+            }
+            // Static calls on risky classes: Closure::fromCallable(...)
+            if (in_array($cid, $nameIds, true) && $id($next) === T_DOUBLE_COLON && isset($riskyClasses[strtolower(ltrim($text($cur), '\\'))])) {
+                return self::uploadExecVerdict('uses ' . $text($cur) . '::', $cur);
+            }
+
+            // Plain function calls
+            if (in_array($cid, $nameIds, true) && $next === '(' && !in_array($id($prev), $memberOps, true)) {
+                $fn = strtolower(ltrim($text($cur), '\\'));
+                if (($p = strrpos($fn, '\\')) !== false) $fn = substr($fn, $p + 1);
+                if (isset($risky[$fn])) return self::uploadExecVerdict('calls ' . $fn . '()', $cur);
+                if (isset($inputSensitive[$fn]) && self::uploadExecCallUsesInput($t, $i + 1, $superglobals)) {
+                    return self::uploadExecVerdict('passes request data to ' . $fn . '()', $cur);
+                }
+                if (in_array($fn, ['preg_replace', 'preg_filter', 'mb_ereg_replace', 'mb_eregi_replace'], true)) {
+                    $arg = $t[$i + 2] ?? null;
+                    if ($id($arg) !== T_CONSTANT_ENCAPSED_STRING) return self::uploadExecVerdict('calls ' . $fn . '() with a pattern built at runtime', $cur);
+                    if (!self::uploadExecRegexIsSafe($text($arg))) return self::uploadExecVerdict('calls ' . $fn . '() with the /e (execute) modifier', $cur);
+                }
+            }
+
+            // include / require: only static paths to PHP files
+            if (in_array($cid, [T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE], true)) {
+                $depth = 0;
+                for ($j = $i + 1; $j < $n; $j++) {
+                    $a = $t[$j];
+                    if ($a === '(') { $depth++; continue; }
+                    if ($a === ')') { if ($depth === 0) break; $depth--; continue; }
+                    if ($a === ';' || ($a === ',' && $depth === 0)) break;
+                    $aid = $id($a);
+                    if ($aid === T_CONSTANT_ENCAPSED_STRING) {
+                        $lit = strtolower(trim($text($a), "'\""));
+                        if (strpos($lit, '://') !== false || strncmp($lit, 'data:', 5) === 0) return self::uploadExecVerdict('includes a remote or stream path', $a);
+                        if (preg_match('/\.(jpe?g|png|gif|ico|bmp|webp|svg|txt|log|css|js|json|zip|dat|bin|tmp)$/', $lit)) return self::uploadExecVerdict('includes a non-PHP file as code', $a);
+                        continue;
+                    }
+                    if ($a === '.' || $aid === T_DIR || $aid === T_FILE || $aid === T_NS_SEPARATOR || in_array($aid, $nameIds, true)) continue;
+                    return self::uploadExecVerdict('includes a path computed at runtime', $cur);
+                }
+            }
+
+            // Encoded blobs and escape-heavy strings
+            if ($cid === T_CONSTANT_ENCAPSED_STRING || $cid === T_ENCAPSED_AND_WHITESPACE) {
+                $s = preg_replace('/\s+/', '', $text($cur));
+                $len = strlen($s);
+                if ($len > 256 && preg_match('/^[\'"]?[A-Za-z0-9+\/=_-]+[\'"]?$/', $s)) return self::uploadExecVerdict('contains a long base64-like string', $cur);
+                if ($len > 256 && preg_match('/^[\'"]?[0-9a-fA-F]+[\'"]?$/', $s)) return self::uploadExecVerdict('contains a long hex string', $cur);
+                if (preg_match_all('/\\\\(x[0-9a-fA-F]{1,2}|[0-7]{2,3})/', $s) > 12) return self::uploadExecVerdict('contains a string built from many escape codes', $cur);
+            }
+        }
+
+        return ['benign' => true, 'note' => 'Content reviewed: valid PHP with no code execution, decoding, file writes, '
+            . 'network calls, dynamic calls, computed includes or encoded data.'];
+    }
+
+    /** A "keep current severity" verdict, with the reason and the line it was found on. */
+    private static function uploadExecVerdict(string $why, $at = null): array
+    {
+        $ln   = is_array($at) ? ($at[2] ?? 0) : (is_int($at) ? $at : 0);
+        $line = $ln > 0 ? ' (line ' . $ln . ')' : '';
+        return ['benign' => false, 'note' => 'Content reviewed, severity kept: ' . $why . $line . '.', 'why' => $why, 'line' => (int) $ln];
+    }
+
+    /** True when any token inside the call whose "(" is at $open is a request superglobal. */
+    private static function uploadExecCallUsesInput(array $t, int $open, array $superglobals): bool
+    {
+        if (($t[$open] ?? null) !== '(') return false;
+        $depth = 0;
+        for ($j = $open, $n = count($t); $j < $n; $j++) {
+            $a = $t[$j];
+            if ($a === '(') { $depth++; continue; }
+            if ($a === ')') { if (--$depth === 0) return false; continue; }
+            if (is_array($a) && $a[0] === T_VARIABLE && isset($superglobals[$a[1]])) return true;
+        }
+        return false;
+    }
+
+    private static function uploadExecRegexIsSafe(string $literal): bool
+    {
+        $re = substr($literal, 1, -1); // strip PHP quotes
+        if ($re === '') return false;
+        $delim = $re[0];
+        $close = ['(' => ')', '{' => '}', '[' => ']', '<' => '>'][$delim] ?? $delim;
+        $end = strrpos($re, $close);
+        if ($end === false || $end === 0) return false;
+        $mods = substr($re, $end + 1);
+        return strpos($mods, 'e') === false;
+    }
+
+    /**
      * @param string|array $reasons Either the already-joined display string
      *                              (legacy callers) or the raw list of
      *                              individual reason strings -- passing the
@@ -4221,7 +4530,7 @@ class MuruguardHelper
      *                              separately in 'reasons' for the
      *                              per-finding code-analysis modal in the UI.
      */
-    public static function recordFinding(array &$arr, string $absPath, string $root, $reasons, bool $isDir = false): void
+    public static function recordFinding(array &$arr, string $absPath, string $root, $reasons, bool $isDir = false, ?array $contentReview = null): void
     {
         $reasonsList = is_array($reasons) ? array_values(array_unique($reasons)) : [(string) $reasons];
         $reasonText  = implode(' | ', $reasonsList);
@@ -4237,11 +4546,26 @@ class MuruguardHelper
         foreach ($highSignals as $sigName) {
             if (stripos($reasonText, $sigName) !== false) { $confidence = 'high'; break; }
         }
+        // A content review (see assessUploadExecutable()) can only lower medium to low,
+        // never touch a high finding. It is kept out of 'reasons' on purpose: those feed
+        // the false-positive fingerprint, which must not change because of this note.
+        if ($contentReview !== null && $confidence === 'medium' && !empty($contentReview['benign'])) {
+            $confidence = 'low';
+        }
         $arr[$rel] = [
             'rel' => $rel, 'abs' => $absPath, 'reason' => $reasonText, 'reasons' => $reasonsList,
             'type' => $isDir ? 'dir' : 'file', 'confidence' => $confidence,
             'size' => $size, 'mtime' => (int) @filemtime($absPath),
         ];
+        if ($contentReview !== null && isset($contentReview['note'])) {
+            $arr[$rel]['review'] = (string) $contentReview['note'];
+            $arr[$rel]['review_detail'] = [
+                'benign' => !empty($contentReview['benign']),
+                'why'    => (string) ($contentReview['why'] ?? ''),
+                'line'   => (int) ($contentReview['line'] ?? 0),
+                'code'   => (string) ($contentReview['code'] ?? ''),
+            ];
+        }
     }
 
     /**
@@ -4263,6 +4587,59 @@ class MuruguardHelper
                  . '<pre class="muru-reason-code">' . htmlspecialchars($code) . '</pre></div>';
         }
         return '<div class="muru-reason-block"><p>' . htmlspecialchars($reason) . '</p></div>';
+    }
+
+    /**
+     * The content-review block for the code-analysis modal (see assessUploadExecutable()):
+     * the verdict, the exact line and code that kept the severity, and what was checked.
+     * Returns '' for a finding that was not content-reviewed. All output is escaped here.
+     */
+    public static function formatContentReviewForDisplay(array $finding): string
+    {
+        $d = $finding['review_detail'] ?? null;
+        if (!is_array($d)) {
+            // Findings recorded before review details were stored only carry the note.
+            $note = (string) ($finding['review'] ?? '');
+            if ($note === '') return '';
+            $d = ['benign' => ($finding['confidence'] ?? '') === 'low', 'why' => '', 'line' => 0, 'code' => ''];
+            $d['why'] = $d['benign'] ? '' : preg_replace('/^Content reviewed, severity kept:\s*/', '', rtrim($note, '.'));
+        }
+        $e = static fn ($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
+        $benign = !empty($d['benign']);
+
+        $html = '<div class="muru-review ' . ($benign ? 'muru-review-ok' : 'muru-review-warn') . '">'
+            . '<div class="muru-review-head">'
+            . '<span class="muru-review-icon">' . ($benign ? '✅' : '⚠️') . '</span>'
+            . '<div><div class="muru-review-title">'
+            . ($benign ? 'Content review: no harmful code found' : 'Content review: needs a look')
+            . '</div><div class="muru-review-sub">'
+            . ($benign
+                ? 'The file was read and parsed. It is still listed because PHP does not belong in an upload folder, but nothing in it does what an attacker\'s script needs, so it is rated Low.'
+                : 'The file was read and parsed. This is why it was not lowered to Low:')
+            . '</div></div></div>';
+
+        if (!$benign) {
+            $why = (string) ($d['why'] ?? '');
+            if ($why !== '') {
+                $html .= '<div class="muru-review-finding">' . $e(ucfirst($why)) . '</div>';
+            }
+            if ((int) ($d['line'] ?? 0) > 0 && (string) ($d['code'] ?? '') !== '') {
+                $html .= '<div class="muru-reason-code-label">Line ' . (int) $d['line'] . '</div>'
+                    . '<pre class="muru-review-code"><span class="muru-review-ln">' . (int) $d['line'] . '</span>'
+                    . $e($d['code']) . '</pre>';
+            }
+        }
+
+        // Only a passed review has met every check; a kept one stops at the first problem,
+        // which is already shown above, so it gets no checklist.
+        if ($benign) {
+            $html .= '<div class="muru-reason-code-label muru-review-checks-label">Checks passed</div><ul class="muru-review-checks">';
+            foreach (self::uploadExecChecks() as $c) {
+                $html .= '<li><span class="muru-review-mark">✓</span>' . $e($c) . '</li>';
+            }
+            $html .= '</ul>';
+        }
+        return $html . '</div>';
     }
 
     /** A short, single-line summary for the table row (full detail lives in the modal). */

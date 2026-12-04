@@ -8,6 +8,29 @@ Each release on GitHub pulls its description directly from this file — see `sc
 
 ## [Released]
 
+## [4.4.0] - 2026-11-27
+
+A feature release for every supported Joomla version (3.10 to 6): a server setting that loads foreign code can now be removed in one click, and the Dashboard is shorter and easier to read. The Shield plugin stays at 1.7.0. Nothing changes on your site until you press a button.
+
+### Added
+
+* **Remove a server setting that loads foreign code.** An auto_prepend_file or auto_append_file line found in .user.ini, php.ini or .htaccess can be removed in one click, with a copy of the old file saved next to it first, or approved when your host put it there on purpose.
+
+### Changed
+
+* **Scan bar on top.** Change scan areas, Re-scan and .htaccess Hardening are the first thing on the Dashboard, with the last scan time inside the bar, the buttons are a little larger and "Re-scan now" is now "Re-scan".
+* **Notices as tiles.** The protection level suggestion and the PHP version warning sit side by side as tiles, and the protection level tile opens the presets.
+* **Security presets first in Site Protection.** The presets sit above the Settings tabs, and the "Choose a protection level" link always opens them, even when they were hidden.
+* **Result tabs on one line.** The result tabs are a little smaller and stay on one line, and on a narrow screen the row scrolls sideways.
+* **Clearer Security overview.** "Expand" and "Collapse" are now "See details" and "Hide details".
+* **Filter suspicious files by level.** The High and Medium counts above Suspicious Files & Folders are now buttons that list only that level.
+* **Harmless PHP files in upload folders are rated Low.** The scan now reads a PHP file it finds in media, images or another upload folder and rates it Low only when it runs no commands, decodes no hidden code, writes no files and makes no network or computed calls; anything doubtful stays Medium, and Code Issues shows the line of code that kept it there or the checks it passed.
+* **Low findings get their own filter.** A Low count next to High and Medium lists only the files rated Low.
+
+### Fixed
+
+* **A copied template is reported once.** A template folder with a valid template manifest but no Joomla extension record (copied by FTP or left by a migration) is reported once, on the folder, with advice to install it or mark it safe, instead of a Medium finding on every file in it.
+
 ## [4.3.0] - 2026-11-13
 
 A feature release for every supported Joomla version (3.10 to 6): protection levels in one click, SP Page Builder Guard, a review list of old and unused extensions, and the same look as MuRu Guard Pro. Update the Shield plugin to 1.7.0 together with the component (the package installs both). The SP Page Builder attack-route rules are on by default; nothing else changes until you choose a level.

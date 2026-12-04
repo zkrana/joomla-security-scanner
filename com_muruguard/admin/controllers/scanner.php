@@ -251,6 +251,28 @@ public function scan()
     }
 
     /**
+     * One auto_prepend_file / auto_append_file line from a scan finding: 'remove' takes just that line out (a .bak copy
+     * is written first), 'approve' accepts it as expected. Called by fetch() from the finding row; JSON reply.
+     */
+    public function prependfix()
+    {
+        Session::checkToken() or jexit(Text::_('JINVALID_TOKEN'));
+        \MuruguardHelper::requireEditAccess();
+        header('Content-Type: application/json; charset=utf-8');
+        $app = Factory::getApplication();
+        $input = $app->input;
+        /** @var MuruguardModelScanner $model */
+        $model = $this->getModel('Scanner');
+        $result = $model->fixPrependLine(
+            \MuruguardHelper::decodeFindingKey((string) $input->getString('target', '')),
+            (string) $input->getAlnum('hash', ''),
+            (string) $input->getCmd('fix', '')
+        );
+        echo json_encode($result);
+        $app->close();
+    }
+
+    /**
      * Surgically clean XSS from selected #__menu rows.
      */
     public function cleanmenu()
