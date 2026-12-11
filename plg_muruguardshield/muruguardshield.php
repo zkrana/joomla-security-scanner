@@ -457,19 +457,16 @@ abstract class plgSystemMuruguardshieldBase extends CMSPlugin
         }
     }
 
-    /** Set once a package has passed the install guard: its parts, installed in the same request, are not held again. */
-    private $installGuardPackageCleared = false;
-
     /**
      * Install guard: scans the unpacked package before Joomla copies any of its files, and holds it when it carries
      * high-confidence malware. Returns true when the package was held. Fails open: any problem lets the install go
-     * on. See MuruguardPackageScan.
+     * on. See MuruguardPackageScan. A package's parts are zip files this scan does not open, so each part is
+     * scanned on its own when Joomla unpacks and installs it (this event fires again for every part).
      */
     private function installGuard(\SimpleXMLElement $manifest, string $method): bool
     {
         try {
             if (!ComponentHelper::getParams('com_muruguard')->get('install_guard', 1)) return false;
-            if ($this->installGuardPackageCleared) return false;
             if (!$this->loadShieldHelper()) return false;
             $path = JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/packagescan.php';
             if (!is_file($path)) return false;
@@ -487,10 +484,7 @@ abstract class plgSystemMuruguardshieldBase extends CMSPlugin
             $source = (string) $installer->getPath('source');
             $result = \MuruguardPackageScan::check($manifest, $source, $method);
             $decision = (string) ($result['decision'] ?? '');
-            if (in_array($decision, ['pass', 'allow_once', 'own', 'unscanned'], true)) {
-                if (strtolower((string) $manifest->attributes()->type) === 'package') $this->installGuardPackageCleared = true;
-                return false;
-            }
+            if (in_array($decision, ['pass', 'allow_once', 'own', 'unscanned'], true)) return false;
             $entry = (array) ($result['entry'] ?? []);
             try {
                 $app = Factory::getApplication();
