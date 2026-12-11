@@ -22,6 +22,8 @@ A feature release for every supported Joomla version (3.10 to 6): every extensio
 * **JSON request bodies checked.** The Shield also reads the JSON body of API and AJAX requests (up to 256 KB) and checks it with the same attack patterns as form fields; it can be switched off in Options, Site Protection.
 * **Reference on the blocked page.** A blocked visitor now sees a short page with their IP, the time and a reference that matches the row in the Protection Log, so a wrongly blocked visitor can tell the site owner exactly what happened.
 * **Unblock link by e-mail.** A site owner blocked by the Shield can enter the e-mail address of their Super User account on the blocked page and get a one-time link (valid 30 minutes) that lets their IP in for 24 hours. Requests are limited, and the reply is the same for any address.
+* **Ransomware signs.** The scan finds ransom notes, files renamed with an encryption ending and PHP files that are no longer readable code, and lists the encrypted files as one finding with a count. The advice is a restore from a backup and a core repair, never a delete; converted pictures and compressed copies are not mistaken for encrypted files.
+* **Files that can send mail or accept uploads.** A PHP file outside Joomla's core and extension folders that sends e-mail with data from the web request, or saves uploads with no file-type check, gets a review note, the way attackers leave a door to come back after a clean-up.
 * **Known flaws in your Joomla version.** The Vulnerable Extensions list and the banner above the Dashboard now include published flaws of the Joomla version the site runs, with the version that fixes them and a link to Joomla Update.
 
 ### Changed

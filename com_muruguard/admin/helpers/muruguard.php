@@ -4659,7 +4659,7 @@ class MuruguardHelper
         $highSignals = [
             'high-confidence exploit pattern', 'icon-font', 'malicious pattern', 'unrecognized', 'numeric',
             'non-standard index.php', 'core entry-point', 'stream-wrapper', 'backup/duplicate', 'bootstrap',
-            'masquerade', 'disguise', 'polyglot', 'checksum mismatch',
+            'masquerade', 'disguise', 'polyglot', 'checksum mismatch', 'ransom note',
         ];
         $confidence = 'medium';
         foreach ($highSignals as $sigName) {
@@ -5096,6 +5096,147 @@ class MuruguardHelper
             $reasons[] = 'Lets users upload ' . implode(', ', $types) . ' files (' . $path . ')';
         }
         return $reasons;
+    }
+
+    // ------------------------------------------------------------------
+    // Ransomware (file-encrypting malware): ransom notes, files renamed with an encryption suffix, and PHP files
+    // that are no longer readable text. The answer is a restore from a backup and a core repair, never a delete, so
+    // the reasons say so. Encrypted files are reported as one finding with a count (collapseRansomEncrypted()).
+    // ------------------------------------------------------------------
+
+    /** Suffixes file-encrypting malware is known to append (index.php.locked, logo.png.crypt, ...). */
+    public const RANSOM_SUFFIXES = ['locked', 'encrypted', 'crypt', 'crypted', 'enc', 'crypz', 'cryp1', 'locky', 'zepto', 'odin',
+        'cerber', 'cerber3', 'wncry', 'wcry', 'wnry', 'aesir', 'thor', 'osiris', 'zzzzz', 'micro', 'ttt', 'xyz', 'vvv', 'ccc', 'ecc',
+        'exx', 'ezz', 'abc', 'aaa', 'xxx', 'r5a', 'kraken', 'darkness', 'nochance', 'oshit', 'coded', 'ransom', 'payrms', 'ctbl'];
+
+    /** Real file types the encrypted copies keep in front of the suffix. */
+    private const RANSOM_INNER_EXTS = ['php', 'phtml', 'html', 'htm', 'js', 'css', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'xml',
+        'json', 'txt', 'ini', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'sql', 'zip'];
+
+    /** Text file types: their content is readable, so random bytes in them mean encryption. */
+    private const RANSOM_TEXT_EXTS = ['php', 'phtml', 'html', 'htm', 'js', 'css', 'xml', 'json', 'txt', 'ini', 'sql', 'svg'];
+
+    /** Suffixes that follow a real file type for ordinary reasons (backups, copies, editor files). */
+    private const BENIGN_SECOND_EXTS = ['bak', 'old', 'orig', 'dist', 'txt', 'zip', 'gz', 'tmp', 'swp', 'save', 'backup', 'copy',
+        'json', 'php', 'html', 'map', 'min', 'md5', 'sha1', 'sig', 'sample', 'example', 'default', 'new', 'disabled', 'off', 'inc',
+        // A converted picture (logo.svg.png) or a compressed copy (app.js.br, file.php.htpgz) is random bytes by nature.
+        'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'ico', 'bmp', 'pdf', 'gz', 'br', 'bz2', 'xz', 'zst', 'lz', 'lz4', '7z', 'rar', 'tar',
+        'tgz', 'deflate', 'htpgz', 'gzip', 'zstd'];
+
+    /** Shannon entropy of a byte string, in bits per byte (0 to 8). Encrypted data is close to 8. Pure. */
+    public static function byteEntropy(string $data): float
+    {
+        $len = strlen($data);
+        if ($len === 0) return 0.0;
+        $h = 0.0;
+        foreach (count_chars($data, 1) as $n) {
+            $p = $n / $len;
+            $h -= $p * log($p, 2);
+        }
+        return $h;
+    }
+
+    /** A ransom note by its name (HOW_TO_DECRYPT.txt, README_RESTORE.html, files_DECRYPT_info.txt, ...). Pure. */
+    public static function isRansomNoteName(string $basename): bool
+    {
+        if (!preg_match('/\.(txt|html?|hta|rtf|url)$/i', $basename)) return false;
+        $stem = strtolower(preg_replace('/\.[a-z0-9]+$/i', '', $basename));
+        return (bool) preg_match('/(how[_\-\s]?to[_\-\s]?(decrypt|restore|recover|unlock|get[_\-\s]?back)|(readme|read[_\-\s]?me|_?info)[_\-\s]?(to[_\-\s]?|for[_\-\s]?)?(restore|decrypt|recover|unlock)|decrypt[_\-\s]?(instructions?|files?|info|readme)|restore[_\-\s]?(my[_\-\s]?)?files|recover[_\-\s]?(your[_\-\s]?)?files|your[_\-\s]?files[_\-\s]?are[_\-\s]?encrypted|_decrypt_|!{1,3}decrypt)/', $stem);
+    }
+
+    /**
+     * Why one file looks encrypted by ransomware, or null. A known suffix after a real file type is enough; another
+     * unknown suffix after a real file type counts only when the content is random bytes. A PHP file counts when its
+     * content is random bytes with no PHP tag. $sample is the first few KB of the file. Pure.
+     */
+    public static function ransomEncryptedReason(string $basename, string $sample): ?string
+    {
+        $lower = strtolower($basename);
+        $looksRandom = strlen($sample) >= 512 && self::byteEntropy($sample) > 7.5 && strpos($sample, '<?php') === false && strpos($sample, '<?=') === false;
+        if (preg_match('/\.([a-z0-9]{1,5})\.([a-z0-9_\-]{2,16})$/', $lower, $m) && in_array($m[1], self::RANSOM_INNER_EXTS, true)) {
+            $suffix = $m[2];
+            // Pictures, PDFs and archives are random-looking bytes by nature (photo.jpg.webp is a converted picture),
+            // so for them only a known ransomware suffix counts; random content counts only for text types.
+            $textInner = in_array($m[1], self::RANSOM_TEXT_EXTS, true);
+            $benignSuffix = in_array($suffix, self::BENIGN_SECOND_EXTS, true) || preg_match('/(?:gz|zip|zst)$/', $suffix) === 1;
+            if (in_array($suffix, self::RANSOM_SUFFIXES, true) || ($textInner && $looksRandom && !$benignSuffix)) {
+                return 'File renamed with the ".' . $suffix . '" ending that file-encrypting malware (ransomware) adds; its content cannot be read. Do not delete it: restore the site from a backup made before the attack, then repair the Joomla core.';
+            }
+        }
+        if (preg_match('/\.(php|phtml)$/', $lower) && $looksRandom) {
+            return 'PHP file that is no longer readable code (its content is random bytes, the mark of file-encrypting malware). Do not delete it: restore it from a backup made before the attack, or repair the Joomla core.';
+        }
+        return null;
+    }
+
+    /** Why a file is a ransom note, or null. */
+    public static function ransomNoteReason(string $basename): ?string
+    {
+        return self::isRansomNoteName($basename)
+            ? 'Ransom note: a file named like the instructions file-encrypting malware (ransomware) leaves behind. Check whether site files were encrypted; the fix is a restore from a backup made before the attack, not a clean-up.'
+            : null;
+    }
+
+    /**
+     * One finding for all encrypted files: the first is kept, with the total in its reason, and the rest are dropped
+     * from the list. Each encrypted finding carries 'ransomEncrypted' (how many files it stands for), so this can run
+     * again on lists that were already collapsed (scan steps merged together). Pure.
+     */
+    public static function collapseRansomEncrypted(array $findings): array
+    {
+        $keys = [];
+        foreach ($findings as $k => $f) {
+            if (is_array($f) && !empty($f['ransomEncrypted'])) $keys[] = $k;
+        }
+        if (count($keys) <= 1) return $findings;
+        $total = 0;
+        foreach ($keys as $k) $total += max(1, (int) $findings[$k]['ransomEncrypted']);
+        $first = $findings[$keys[0]];
+        $base = preg_replace('/ \(and \d+ more files? that look encrypted the same way\)$/', '', (string) ($first['reason'] ?? ''));
+        $note = ' (and ' . ($total - 1) . ' more file' . ($total - 1 === 1 ? '' : 's') . ' that look encrypted the same way)';
+        $first['reason'] = $base . $note;
+        $first['reasons'] = [$base . $note];
+        $first['ransomEncrypted'] = $total;
+        foreach (array_slice($keys, 1) as $k) unset($findings[$k]);
+        $findings[$keys[0]] = $first;
+        return $findings;
+    }
+
+    // ------------------------------------------------------------------
+    // Reinfection paths: small PHP files that can send mail or save uploads, which attackers leave to come back after
+    // a clean-up. Reported as a review note on files outside Joomla's core and extension folders, never as malware.
+    // ------------------------------------------------------------------
+
+    /**
+     * What a PHP file can do that an attacker would leave behind: send mail with request data, or save an uploaded
+     * file with no file-type check nearby. [] when neither. Pure.
+     *
+     * @return string[]
+     */
+    public static function reinfectionCapabilities(string $code): array
+    {
+        $out = [];
+        $request = '\$_(?:POST|GET|REQUEST|FILES|COOKIE)\b|php:\/\/input';
+        $sendsMail = preg_match('/\b(?:mail|mb_send_mail)\s*\(/i', $code) || preg_match('/\bPHPMailer\b/', $code);
+        if ($sendsMail) {
+            if (preg_match('/' . $request . '/i', $code)) {
+                $out[] = 'Can send e-mail using data from the web request (a mailer an attacker can use to send spam or come back). Review it.';
+            }
+        }
+        if (preg_match('/\bmove_uploaded_file\s*\(/i', $code)) {
+            $checked = preg_match('/pathinfo\s*\([^)]*PATHINFO_EXTENSION|\bin_array\s*\([^)]*(?:ext|type|mime)|getimagesize\s*\(|finfo_file\s*\(|mime_content_type\s*\(|preg_match\s*\([^)]*\\\\\.\s*\(?\s*(?:jpe?g|png|gif|pdf)/i', $code);
+            if (!$checked) {
+                $out[] = 'Can save uploaded files with no file-type check nearby (an upload form an attacker can use to put files back). Review it.';
+            }
+        }
+        return $out;
+    }
+
+    /** Whether a path is in Joomla's own folders or an extension's folders, where these files are expected code. Pure. */
+    public static function isCoreOrExtensionPath(string $relPath): bool
+    {
+        $rel = ltrim(str_replace('\\', '/', $relPath), '/');
+        return (bool) preg_match('#^(?:administrator/)?(?:components|modules|templates|language|includes|layouts|manifests|help)/|^(?:plugins|libraries|cli|api|installation|media/vendor)/#i', $rel);
     }
 
     /**

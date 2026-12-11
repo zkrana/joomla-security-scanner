@@ -232,6 +232,7 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
         }
 
         $this->scanFilesystem();
+        $this->fileFindings = MuruguardHelper::collapseRansomEncrypted($this->fileFindings);
         $session->set('muruguard.filefindings', $this->fileFindings);
         $session->set('muruguard.filefindings_time', time());
         return $this->fileFindings;
@@ -258,6 +259,7 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
     {
         $session = MuruguardCompat::getSession();
         $this->scanFilesystem();
+        $this->fileFindings = MuruguardHelper::collapseRansomEncrypted($this->fileFindings);
         $now = time();
         $session->set('muruguard.filefindings', $this->fileFindings);
         $session->set('muruguard.filefindings_time', $now);
@@ -889,6 +891,8 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
             // them -- chunking only changes HOW the scan runs, never the
             // shape of its output.
             $session = MuruguardCompat::getSession();
+            // Encrypted files from every scan step become one finding with a count.
+            $progress['findings'] = MuruguardHelper::collapseRansomEncrypted($progress['findings']);
             $session->set('muruguard.filefindings', $progress['findings']);
             $session->set('muruguard.filefindings_time', time());
             $this->fileFindings = $progress['findings'];
@@ -1955,6 +1959,31 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
                     if ($strayIdx !== null) { $flagged = true; $reasons[] = $strayIdx; }
                 }
 
+                // Ransomware (location-independent, both modes): a ransom note by its name, and a file renamed with
+                // an encryption suffix or a PHP file that is no longer text. Only those names are read (4 KB).
+                // Never cleaned: the reasons point to a restore.
+                $ransomEncrypted = false;
+                if (!$isDir) {
+                    $note = MuruguardHelper::ransomNoteReason($basename);
+                    if ($note !== null) { $flagged = true; $reasons[] = $note; }
+                    $lowerBase = strtolower($basename);
+                    if (preg_match('/\.(php|phtml)$/', $lowerBase) || preg_match('/\.[a-z0-9]{1,5}\.[a-z0-9_\-]{2,16}$/', $lowerBase)) {
+                        $encrypted = MuruguardHelper::ransomEncryptedReason($basename, (string) @file_get_contents($path, false, null, 0, 4096));
+                        if ($encrypted !== null) { $flagged = true; $reasons[] = $encrypted; $ransomEncrypted = true; }
+                    }
+                }
+
+                // Reinfection paths (both modes): a PHP file outside Joomla's core and extension folders that can
+                // send mail with request data or save uploads unchecked gets a review note (never a malware verdict).
+                if (!$isDir && !$isKnownSafeEntry && preg_match('/\.(php\d?|phtml)$/i', $basename)
+                    && !MuruguardHelper::isCoreOrExtensionPath($relCheck)) {
+                    $code = @file_get_contents($path, false, null, 0, (int) $maxSize);
+                    if (is_string($code) && $code !== '') {
+                        $caps = MuruguardHelper::reinfectionCapabilities($code);
+                        if ($caps !== []) { $flagged = true; $reasons = array_merge($reasons, $caps); }
+                    }
+                }
+
                 if ($flagged) {
                     $this->seenAbs[$path] = true;
                     // Admin-dismissed false positives (see the "Mark as
@@ -1978,6 +2007,10 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
                             );
                         }
                         MuruguardHelper::recordFinding($this->fileFindings, $path, $this->root, $reasons, $isDir, $contentReview);
+                        if ($ransomEncrypted) {
+                            $relKey = ltrim(str_replace($this->root, '', $path), '/');
+                            if (isset($this->fileFindings[$relKey])) $this->fileFindings[$relKey]['ransomEncrypted'] = 1;
+                        }
                     }
                 }
                 });
