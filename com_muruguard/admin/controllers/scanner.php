@@ -550,6 +550,14 @@ public function scan()
             }
         }
 
+        // Installed extensions under active attack: one e-mail per advisory, ever.
+        try {
+            require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/exploited.php';
+            \MuruguardExploited::run($model->getVulnerableExtensions(), $alertEmail);
+        } catch (\Throwable $e) {
+            // Never let this break the scheduled check response.
+        }
+
         // Monthly GeoIP refresh happens here, never inside a visitor request.
         $model->refreshGeoIpIfInUse((bool) $params->get('shield_block_countries', 0));
         // An Upload lockdown whose time is up is switched off here too.

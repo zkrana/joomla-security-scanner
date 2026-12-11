@@ -1116,6 +1116,22 @@ if ($uh !== null && (!empty($uh['disabled']) || !empty($uh['missing']))):
    just without demanding attention at the top of the page. */
 $vulns = $this->vulnerableExtensions ?? [];
 $criticalVulns = array_filter($vulns, fn($v) => in_array($v['severity'], ['CRITICAL', 'HIGH'], true));
+/* ── Under active attack: an installed extension that is being exploited in the wild right now ── */
+$exploited = array_filter($vulns, fn($v) => !empty($v['activelyExploited']));
+if (!empty($exploited)):
+?>
+<div class="anim-in rounded-xl border-l-4 p-4 mb-5 shadow-sm" style="background:#7f1d1d; border-color:#fecaca; color:#fff" id="muru-exploited-banner">
+    <p class="font-bold text-sm mb-1">🚨 <?= Text::plural('COM_MURUGUARD_EXPLOITED_TITLE', count($exploited)) ?></p>
+    <ul class="text-xs leading-relaxed space-y-0.5 mb-2">
+        <?php foreach ($exploited as $v): ?>
+            <li><strong><?= htmlspecialchars((string) ($v['installedName'] ?: $v['extensionName'])) ?></strong> <?= htmlspecialchars((string) $v['installedVersion']) ?> — <?= htmlspecialchars((string) $v['title']) ?><?php if (!empty($v['fixedVersion'])): ?>. <?= Text::sprintf('COM_MURUGUARD_EXPLOITED_FIXED_IN', htmlspecialchars((string) $v['fixedVersion'])) ?><?php endif; ?></li>
+        <?php endforeach; ?>
+    </ul>
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="index.php?option=com_installer&view=update" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-red-800"><?= Text::_('COM_MURUGUARD_EXPLOITED_UPDATE_NOW') ?></a>
+    </div>
+</div>
+<?php endif;
 if (!empty($criticalVulns)):
 ?>
 <div class="anim-in flex gap-4 items-start rounded-xl border-l-4 p-4 mb-5 shadow-sm"

@@ -14,6 +14,7 @@ A feature release for every supported Joomla version (3.10 to 6): every extensio
 
 ### Added
 
+* **Extension under active attack.** When an extension you have installed is being exploited right now, a red banner tops the Dashboard with the version that fixes it and an Update now button, and the scheduled check e-mails the alert address once per flaw. A missing or unreadable flag from the store never raises an alarm.
 * **JCE editor profile check.** The database scan lists JCE profiles planted by the 2026 JCE attack (generated names such as J108860, far-negative ordering, a "Pwned" description) and any profile whose upload settings allow php, phtml, phar or another script type. Profiles with only allow_php switched on are not flagged.
 * **Make JCE profiles safe.** One button removes the script file types from the selected profiles and switches off the planted ones, while a real profile such as Default stays published so the site keeps its editor. Nothing is deleted.
 * **Accounts in no user group.** The database scan lists active accounts that belong to no user group, which Joomla never creates itself, and the selected ones can be blocked and logged out in one click. The accounts are kept.

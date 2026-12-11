@@ -462,12 +462,16 @@ class MuruguardPackageScan
     }
 
     /** A mailer on every supported Joomla version: the mailer factory on Joomla 4+, Factory::getMailer() on Joomla 3. */
-    private static function mailer()
+    public static function mailer()
     {
         try {
             if (\MuruguardCompat::isJoomla4() && interface_exists('Joomla\\CMS\\Mail\\MailerFactoryInterface')) {
                 return \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Mail\MailerFactoryInterface::class)->createMailer();
             }
+        } catch (\Throwable $e) {
+            // Fall back to the older mailer below.
+        }
+        try {
             return \Joomla\CMS\Factory::getMailer();
         } catch (\Throwable $e) {
             return null;

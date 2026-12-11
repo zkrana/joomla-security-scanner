@@ -224,11 +224,11 @@ class MuruguardUnblock
     private static function mail(string $to, string $ip, string $token): void
     {
         try {
+            if (!class_exists('MuruguardPackageScan')) require_once __DIR__ . '/packagescan.php';
             $app = \Joomla\CMS\Factory::getApplication();
             $site = (string) $app->get('sitename', 'your Joomla site');
-            $mailer = \MuruguardCompat::isJoomla4() && interface_exists('Joomla\\CMS\\Mail\\MailerFactoryInterface')
-                ? \Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Mail\MailerFactoryInterface::class)->createMailer()
-                : \Joomla\CMS\Factory::getMailer();
+            $mailer = \MuruguardPackageScan::mailer();
+            if ($mailer === null) return;
             $mailer->setSender([$app->get('mailfrom'), $app->get('fromname')]);
             $mailer->addRecipient($to);
             $mailer->setSubject('[MuRu Guard] Unblock link for ' . $site);

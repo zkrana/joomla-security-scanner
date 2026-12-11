@@ -2505,6 +2505,10 @@ class MuruguardHelper
                     'cveId'            => $advisory['cveId'] ?? null,
                     'advisoryUrl'      => $advisory['advisoryUrl'] ?? null,
                     'description'      => $advisory['description'] ?? null,
+                    // Being exploited right now: only an exact JSON true counts; missing, "yes" or 1 mean no.
+                    'id'               => preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($advisory['id'] ?? '')),
+                    'activelyExploited' => ($advisory['activelyExploited'] ?? null) === true,
+                    'exploitedSince'   => is_string($advisory['exploitedSince'] ?? null) ? (string) $advisory['exploitedSince'] : null,
                 ];
             }
         }
