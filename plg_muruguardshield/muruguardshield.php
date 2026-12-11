@@ -428,6 +428,85 @@ abstract class plgSystemMuruguardshieldBase extends CMSPlugin
     }
 
     /**
+     * Install guard, before Joomla installs a package from the Extensions screen or the command line. See
+     * installGuard(). Never stops an install by mistake: any problem lets it go on.
+     */
+    public function onExtensionBeforeInstall($method = null, $type = null, $manifest = null, $extension = null)
+    {
+        try {
+            if ($method instanceof \Joomla\Event\EventInterface) $manifest = $method->getArgument('manifest');
+            if ($manifest instanceof \SimpleXMLElement) $this->installGuard($manifest, 'install');
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /** Updates through Joomla's Update screen go through this event, not the install event, so the guard runs here too. */
+    public function onExtensionBeforeUpdate($type = null, $manifest = null)
+    {
+        try {
+            if ($type instanceof \Joomla\Event\EventInterface) $manifest = $type->getArgument('manifest');
+            if ($manifest instanceof \SimpleXMLElement) $this->installGuard($manifest, 'update');
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /** Set once a package has passed the install guard: its parts, installed in the same request, are not held again. */
+    private $installGuardPackageCleared = false;
+
+    /**
+     * Install guard: scans the unpacked package before Joomla copies any of its files, and holds it when it carries
+     * high-confidence malware. Returns true when the package was held. Fails open: any problem lets the install go
+     * on. See MuruguardPackageScan.
+     */
+    private function installGuard(\SimpleXMLElement $manifest, string $method): bool
+    {
+        try {
+            if (!ComponentHelper::getParams('com_muruguard')->get('install_guard', 1)) return false;
+            if ($this->installGuardPackageCleared) return false;
+            if (!$this->loadShieldHelper()) return false;
+            $path = JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/packagescan.php';
+            if (!is_file($path)) return false;
+            require_once $path;
+            // The folder being installed belongs to the Installer object that fired this event: Joomla's screens use
+            // the shared instance, but the CLI and a package's parts create their own. It is found on the call stack
+            // (Installer::install()/update() dispatch the event themselves) and trusted only when its manifest is the
+            // very object this event carries.
+            $installer = null;
+            foreach (debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT, 25) as $frame) {
+                $obj = $frame['object'] ?? null;
+                if ($obj instanceof \Joomla\CMS\Installer\Installer && $obj->manifest === $manifest) { $installer = $obj; break; }
+            }
+            if ($installer === null) return false;
+            $source = (string) $installer->getPath('source');
+            $result = \MuruguardPackageScan::check($manifest, $source, $method);
+            $decision = (string) ($result['decision'] ?? '');
+            if (in_array($decision, ['pass', 'allow_once', 'own', 'unscanned'], true)) {
+                if (strtolower((string) $manifest->attributes()->type) === 'package') $this->installGuardPackageCleared = true;
+                return false;
+            }
+            $entry = (array) ($result['entry'] ?? []);
+            try {
+                $app = Factory::getApplication();
+                $lang = method_exists($app, 'getLanguage') ? $app->getLanguage() : Factory::getLanguage();
+                $lang->load('com_muruguard', JPATH_ADMINISTRATOR);
+                $msg = Text::sprintf(
+                    $decision === 'not_stopped' ? 'COM_MURUGUARD_INSTALL_GUARD_NOT_STOPPED' : 'COM_MURUGUARD_INSTALL_GUARD_HELD',
+                    htmlspecialchars((string) ($entry['name'] ?? '')),
+                    (int) ($entry['hitCount'] ?? 0),
+                    'index.php?option=com_muruguard#install-guard'
+                );
+                $app->enqueueMessage($msg, 'error');
+            } catch (\Throwable $e) { }
+            register_shutdown_function(static function () use ($entry): void {
+                \MuruguardPackageScan::mail($entry);
+            });
+            return $decision !== 'not_stopped';
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
      * True once com_muruguard's helper class is loaded and usable.
      * False (without throwing) if the component isn't installed --
      * this plugin has zero effect on its own, it is entirely inert

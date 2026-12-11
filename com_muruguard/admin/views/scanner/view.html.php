@@ -45,6 +45,10 @@ class MuruguardViewScanner extends HtmlView
     public $canDelete = false;
     public $canEdit = false;
     public $canAdmin = false;
+    /** True when the logged-in user is a Super User (core.admin); "Install anyway" is offered only then. */
+    public $isSuperUser = false;
+    /** Installs the install guard stopped (see MuruguardPackageScan), shown on the Dashboard until removed. */
+    public $installGuardHeld = [];
     /** Security presets: active level, plans and Undo (see MuruguardModelScanner::getSecurityPresetState()). */
     public $securityPresets = [];
     public $sppbGuardEndpoints = true;
@@ -125,6 +129,14 @@ class MuruguardViewScanner extends HtmlView
         $this->canDelete = MuruguardHelper::canDelete();
         $this->canEdit   = MuruguardHelper::canEdit();
         $this->canAdmin  = MuruguardHelper::canAdmin();
+        try {
+            $identity = \MuruguardCompat::getUser();
+            $this->isSuperUser = $identity !== null && empty($identity->guest) && (bool) $identity->authorise('core.admin');
+        } catch (\Throwable $e) { }
+        try {
+            require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/packagescan.php';
+            $this->installGuardHeld = \MuruguardPackageScan::held();
+        } catch (\Throwable $e) { }
 
         /** @var MuruguardModelScanner $model */
         $model = $this->getModel('Scanner');

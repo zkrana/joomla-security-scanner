@@ -10,17 +10,21 @@ Each release on GitHub pulls its description directly from this file — see `sc
 
 ## [4.5.0] - 2026-12-11
 
-A feature release for every supported Joomla version (3.10 to 6): the database scan finds more of what attacks leave behind. The Shield plugin stays at 1.7.0. Nothing changes on your site until you press a button, and nothing is deleted.
+A feature release for every supported Joomla version (3.10 to 6): every extension package is scanned before it is installed, and the scan finds more of what attacks leave behind. Update together with the Shield plugin 1.8.0 (the package installs both). Nothing is deleted.
 
 ### Added
 
 * **JCE editor profile check.** The database scan lists JCE profiles planted by the 2026 JCE attack (generated names such as J108860, far-negative ordering, a "Pwned" description) and any profile whose upload settings allow php, phtml, phar or another script type. Profiles with only allow_php switched on are not flagged.
 * **Make JCE profiles safe.** One button removes the script file types from the selected profiles and switches off the planted ones, while a real profile such as Default stays published so the site keeps its editor. Nothing is deleted.
 * **Accounts in no user group.** The database scan lists active accounts that belong to no user group, which Joomla never creates itself, and the selected ones can be blocked and logged out in one click. The accounts are kept.
+* **Install guard.** Every extension install or update, from the Extensions screen, the Update screen or the command line, is scanned before any file is copied, including the parts inside a package. A package with known malware is stopped, the site keeps the version it had, the alert address gets an e-mail, and the Dashboard lists it with the files that matched.
+* **Install anyway and Report as false alarm.** A Super User can let one stopped package through once, by its exact fingerprint. Report as false alarm opens the store's support page with the fingerprint to paste.
+* **Known flaws in your Joomla version.** The Vulnerable Extensions list and the banner above the Dashboard now include published flaws of the Joomla version the site runs, with the version that fixes them and a link to Joomla Update.
 
 ### Changed
 
 * **Super Users found by their rights.** The Super User list and Protected Users now include every account whose group grants full admin rights, also when that group is renamed or is not Super Users, and the scan flags an account that gets full rights from a group other than Super Users.
+* **Install guard switch.** The install guard is on by default and can be switched off in Options, Site Protection. Only high-confidence matches stop an install; the scan stops after 8 seconds and lets the install go on rather than keep it waiting.
 
 ## [4.4.0] - 2026-11-27
 

@@ -2268,6 +2268,18 @@ class MuruguardHelper
     }
 
     /**
+     * The running Joomla version as an "installed" row for matchVulnerabilityAdvisories(): element "joomla", type
+     * "core". Joomla's own extension rows are skipped there as core, so only an advisory written for the core (type
+     * "core") can match it. Null when the version is unknown.
+     */
+    public static function coreInstalledRow(string $jversion): ?array
+    {
+        $jversion = trim($jversion);
+        if (!preg_match('/^\d+(\.\d+)+/', $jversion, $m)) return null;
+        return ['element' => 'joomla', 'type' => 'core', 'name' => 'Joomla', 'version' => $m[0], 'core' => false];
+    }
+
+    /**
      * Cross-references installed extensions against the curated advisory feed. Only a confirmed match is reported,
      * so an alert always means "this installed version is listed as affected". Rules, in order:
      *  - the advisory must name an installed extension by its element AND its type (when the advisory gives one);
@@ -2311,6 +2323,7 @@ class MuruguardHelper
 
             foreach ($byElement[$element] as $ext) {
                 if ($advType !== '' && strtolower((string) ($ext['type'] ?? '')) !== $advType) continue;
+                if ($advType !== 'core' && strtolower((string) ($ext['type'] ?? '')) === 'core') continue;
                 $version = (string) $ext['version'];
 
                 if ($from !== '' && version_compare($version, $from, '<')) continue;

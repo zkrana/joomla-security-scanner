@@ -1302,6 +1302,52 @@ if ($noticeCount > 0):
 
 </div><!-- /#muru-insights-wrap -->
 
+<?php
+/* ── Install guard: installs stopped before any file was copied (see MuruguardPackageScan) ── */
+$guardHeld = $this->installGuardHeld ?? [];
+if (!empty($guardHeld)):
+?>
+<div id="install-guard" class="anim-in rounded-xl border-l-4 p-4 mb-5 shadow-sm" style="background:#fef2f2; border-color:#dc2626; color:#991b1b">
+    <p class="font-bold text-sm mb-1">🛡️ <?= Text::_('COM_MURUGUARD_INSTALL_GUARD_TITLE') ?></p>
+    <p class="text-xs mb-3"><?= Text::_('COM_MURUGUARD_INSTALL_GUARD_INTRO') ?></p>
+    <?php foreach ($guardHeld as $g): ?>
+        <?php $gid = preg_replace('/[^a-z0-9]/', '', (string) ($g['id'] ?? '')); ?>
+        <div class="bg-white rounded-lg border border-red-100 p-3 mb-2 text-gray-800">
+            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <strong><?= htmlspecialchars((string) ($g['name'] ?? '')) ?> <?= htmlspecialchars((string) ($g['version'] ?? '')) ?></strong>
+                <span class="text-xs text-gray-500"><?= date('Y-m-d H:i', (int) ($g['at'] ?? 0)) ?> · <?= htmlspecialchars((string) ($g['method'] ?? '')) ?><?php if (($g['user'] ?? '') !== ''): ?> · <?= htmlspecialchars((string) $g['user']) ?><?php endif; ?></span>
+                <?php if (empty($g['stopped'])): ?><span class="text-xs font-bold text-red-700"><?= Text::_('COM_MURUGUARD_INSTALL_GUARD_WENT_THROUGH') ?></span><?php endif; ?>
+            </div>
+            <?php if (!empty($g['hits'])): ?>
+                <ul class="text-xs mt-2 space-y-1">
+                    <?php foreach ((array) $g['hits'] as $file => $reasons): ?>
+                        <li><code class="text-gray-700"><?= htmlspecialchars((string) $file) ?></code><span class="block text-gray-500"><?= htmlspecialchars(mb_substr((string) ($reasons[0] ?? ''), 0, 260)) ?></span></li>
+                    <?php endforeach; ?>
+                    <?php if ((int) ($g['hitCount'] ?? 0) > count((array) $g['hits'])): ?><li class="text-gray-500"><?= Text::sprintf('COM_MURUGUARD_INSTALL_GUARD_MORE', (int) $g['hitCount'] - count((array) $g['hits'])) ?></li><?php endif; ?>
+                </ul>
+            <?php endif; ?>
+            <p class="text-[11px] text-gray-500 mt-2"><?= Text::_('COM_MURUGUARD_INSTALL_GUARD_FINGERPRINT') ?> <code class="select-all"><?= htmlspecialchars((string) ($g['hash'] ?? '')) ?></code></p>
+            <div class="flex flex-wrap items-center gap-2 mt-2">
+                <a href="https://store.lyzerslab.com/dashboard/support" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50"><?= Text::_('COM_MURUGUARD_INSTALL_GUARD_REPORT') ?></a>
+                <?php if ($this->canEdit): ?>
+                <form method="post" action="index.php?option=com_muruguard&task=scanner.installguarddismiss" class="inline">
+                    <input type="hidden" name="id" value="<?= $gid ?>"><?= HTMLHelper::_('form.token') ?>
+                    <button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50"><?= Text::_('COM_MURUGUARD_INSTALL_GUARD_DISMISS') ?></button>
+                </form>
+                <?php endif; ?>
+                <?php if ($this->isSuperUser && !empty($g['stopped'])): ?>
+                <form method="post" action="index.php?option=com_muruguard&task=scanner.installguardallow" class="inline"
+                      onsubmit="return confirm('<?= Text::_('COM_MURUGUARD_INSTALL_GUARD_ALLOW_CONFIRM', true) ?>');">
+                    <input type="hidden" name="id" value="<?= $gid ?>"><?= HTMLHelper::_('form.token') ?>
+                    <button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-red-600 hover:bg-red-700 text-white"><?= Text::_('COM_MURUGUARD_INSTALL_GUARD_ALLOW') ?></button>
+                </form>
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php endforeach; ?>
+</div>
+<?php endif; ?>
+
 <!-- ── Loading overlay (re-parented to <body> at runtime, see script) ── -->
 <div id="muruguard-overlay">
     <div class="muruguard-overlay-card">
@@ -3577,7 +3623,11 @@ $severityBadge = [
                         <?php else: ?>
                             <span class="text-gray-400"><?= Text::_('COM_MURUGUARD_NO_FIXED_VERSION') ?></span>
                         <?php endif; ?>
+                        <?php if (($v['installedType'] ?? '') === 'core'): ?>
+                        <a href="index.php?option=com_joomlaupdate" class="block text-blue-600 hover:text-blue-700 mt-0.5"><?= Text::_('COM_MURUGUARD_VULN_OPEN_JOOMLA_UPDATE') ?></a>
+                        <?php else: ?>
                         <a href="index.php?option=com_installer&view=update" class="block text-blue-600 hover:text-blue-700 mt-0.5"><?= Text::_('COM_MURUGUARD_GO_TO_UPDATES') ?></a>
+                        <?php endif; ?>
                     </td>
                 </tr>
             <?php endforeach; ?>

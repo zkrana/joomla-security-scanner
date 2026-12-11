@@ -3102,6 +3102,9 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
         if (empty($advisories)) return [];
 
         $installed = $this->getInstalledExtensionsWithVersions();
+        // Joomla itself, so a core advisory (type "core", element "joomla") lists the flaws of the running version.
+        $core = MuruguardHelper::coreInstalledRow(defined('JVERSION') ? (string) JVERSION : '');
+        if ($core !== null) $installed[] = $core;
         if (empty($installed)) return [];
 
         return MuruguardHelper::matchVulnerabilityAdvisories($advisories, $installed);

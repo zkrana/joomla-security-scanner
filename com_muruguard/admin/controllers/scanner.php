@@ -95,6 +95,38 @@ class MuruguardControllerScanner extends BaseController
     }
 
     /**
+     * Install guard: "Install anyway" for one held package (Super Users only). Its fingerprint is let through once,
+     * within a day; the admin then installs it again.
+     */
+    public function installguardallow()
+    {
+        Session::checkToken() or jexit(Text::_('JINVALID_TOKEN'));
+        \MuruguardHelper::requireSuperUser();
+        $app = Factory::getApplication();
+        require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/packagescan.php';
+        $id = preg_replace('/[^a-z0-9]/', '', (string) $app->input->getString('id', ''));
+        $res = \MuruguardPackageScan::allow($id, \MuruguardPackageScan::currentUsername());
+        if ($res === 'ok') {
+            $app->enqueueMessage(Text::_('COM_MURUGUARD_INSTALL_GUARD_ALLOWED_MSG'), 'warning');
+        } else {
+            $app->enqueueMessage(Text::_($res === 'blocklist' ? 'COM_MURUGUARD_INSTALL_GUARD_ALLOW_BLOCKLIST' : 'COM_MURUGUARD_INSTALL_GUARD_NOT_FOUND'), 'error');
+        }
+        $this->setRedirect('index.php?option=com_muruguard#install-guard');
+    }
+
+    /** Install guard: removes one held package from the list, with its held files. */
+    public function installguarddismiss()
+    {
+        Session::checkToken() or jexit(Text::_('JINVALID_TOKEN'));
+        \MuruguardHelper::requireEditAccess();
+        $app = Factory::getApplication();
+        require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/packagescan.php';
+        $id = preg_replace('/[^a-z0-9]/', '', (string) $app->input->getString('id', ''));
+        \MuruguardPackageScan::dismiss($id);
+        $this->setRedirect('index.php?option=com_muruguard');
+    }
+
+    /**
      * Triggered by the "Run Scan" and "Re-scan" forms.
      * Runs the full filesystem + DB scan, stores results in the session,
      * then redirects back to the display view so the URL stays clean.
