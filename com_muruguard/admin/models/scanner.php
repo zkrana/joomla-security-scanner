@@ -37,6 +37,7 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
     protected array $dbFindings = [
         'superusers' => [], 'menu_xss' => [], 'sppb_assets' => [],
         'rogue_iconfont' => [], 'template_defacement' => [], 'vulnerable_extensions' => [], 'sppb_pages' => [],
+        'jce_profiles' => [], 'nogroup_users' => [],
     ];
     protected array $seenAbs = [];
     protected ?array $registeredTemplatesCache = null;
@@ -1217,7 +1218,7 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
     }
 
     /** Returns the ids of Joomla's own "Super Users"/"Super User" group(s). */
-    private function getSuperUserGroupIds(): array
+    private function getSuperUsersTitleGroupIds(): array
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
@@ -1226,6 +1227,44 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
             ->where($db->quoteName('title') . ' IN (' . $db->quote('Super Users') . ',' . $db->quote('Super User') . ')');
         $db->setQuery($query);
         return array_map('intval', $db->loadColumn() ?: []);
+    }
+
+    /**
+     * Every group whose members have Super User rights: the group(s) titled "Super Users" first, then any other group
+     * that grants core.admin (a renamed group, a custom child group, or a group an attacker gave core.admin to).
+     * Title groups come first so code that needs one group to put a user back into gets the real one.
+     */
+    private function getSuperUserGroupIds(): array
+    {
+        $rightsGroups = [];
+        try {
+            $db = $this->getDatabase();
+            $db->setQuery($db->getQuery(true)->select($db->quoteName('id'))->from($db->quoteName('#__usergroups')));
+            foreach ((array) $db->loadColumn() as $gid) {
+                $gid = (int) $gid;
+                if ($gid > 0 && \Joomla\CMS\Access\Access::checkGroup($gid, 'core.admin') === true) $rightsGroups[] = $gid;
+            }
+        } catch (\Throwable $e) {
+            $rightsGroups = [];
+        }
+        return array_values(array_unique(array_merge($this->getSuperUsersTitleGroupIds(), $rightsGroups)));
+    }
+
+    /** Group titles by id for the given user ids: user id => [group id => title]. */
+    private function groupTitlesByUser(array $userIds): array
+    {
+        $userIds = array_values(array_filter(array_map('intval', $userIds)));
+        if ($userIds === []) return [];
+        $db = $this->getDatabase();
+        $query = $db->getQuery(true)
+            ->select('m.user_id, g.id, g.title')
+            ->from($db->quoteName('#__user_usergroup_map', 'm'))
+            ->join('INNER', $db->quoteName('#__usergroups', 'g') . ' ON ' . $db->quoteName('g.id') . ' = ' . $db->quoteName('m.group_id'))
+            ->where($db->quoteName('m.user_id') . ' IN (' . implode(',', $userIds) . ')');
+        $db->setQuery($query);
+        $out = [];
+        foreach ($db->loadAssocList() ?: [] as $r) $out[(int) $r['user_id']][(int) $r['id']] = (string) $r['title'];
+        return $out;
     }
 
     /**
@@ -2187,17 +2226,26 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
         $falsePositives = MuruguardHelper::getFalsePositiveLookup();
 
         try {
-            $query = $db->getQuery(true)
-                ->select('u.id, u.name, u.username, u.email, u.registerDate, u.lastvisitDate')
-                ->from($db->quoteName('#__users', 'u'))
-                ->join('INNER', $db->quoteName('#__user_usergroup_map', 'm') . ' ON ' . $db->quoteName('m.user_id') . ' = ' . $db->quoteName('u.id'))
-                ->where($db->quoteName('m.group_id') . ' IN (SELECT id FROM ' . $db->quoteName('#__usergroups') . ' WHERE title IN (' . $db->quote('Super Users') . ',' . $db->quote('Super User') . '))')
-                ->order($db->quoteName('u.registerDate') . ' DESC');
-            $db->setQuery($query);
-            $rows = $db->loadAssocList() ?: [];
+            // Super User rights come from permissions (core.admin), not from the group's title: an account in a renamed
+            // or custom group with core.admin is listed too, and flagged when no group of its own is "Super Users".
+            $superGroupIds = $this->getSuperUserGroupIds();
+            $rows = [];
+            if ($superGroupIds !== []) {
+                $query = $db->getQuery(true)
+                    ->select('DISTINCT u.id, u.name, u.username, u.email, u.registerDate, u.lastvisitDate')
+                    ->from($db->quoteName('#__users', 'u'))
+                    ->join('INNER', $db->quoteName('#__user_usergroup_map', 'm') . ' ON ' . $db->quoteName('m.user_id') . ' = ' . $db->quoteName('u.id'))
+                    ->where($db->quoteName('m.group_id') . ' IN (' . implode(',', $superGroupIds) . ')')
+                    ->order($db->quoteName('u.registerDate') . ' DESC');
+                $db->setQuery($query);
+                $rows = $db->loadAssocList() ?: [];
+            }
+            $titlesByUser = $this->groupTitlesByUser(array_column($rows, 'id'));
             foreach ($rows as $row) {
                 $suspicious = false;
                 $why = [];
+                $rightsReason = MuruguardHelper::superUserRightsReason(array_intersect_key($titlesByUser[(int) $row['id']] ?? [], array_flip($superGroupIds)));
+                if ($rightsReason !== null) { $suspicious = true; $why[] = $rightsReason; }
                 if (stripos($row['email'], 'secure.local') !== false) { $suspicious = true; $why[] = 'email domain: secure.local (known attacker marker)'; }
                 if (preg_match('/webmanager\d+|codex|sppb/i', $row['username'])) { $suspicious = true; $why[] = 'username matches known attacker pattern'; }
                 // A widespread automated attack wave injects a rogue Super
@@ -2223,6 +2271,49 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
                 ];
             }
         } catch (\Throwable $e) { /* table missing or query failed -- non-fatal */ }
+
+        // Accounts in no user group: Joomla never makes these itself. They are left behind by attacks (a planted
+        // account whose group row was removed to hide it) or by a bad migration. Only active accounts are listed.
+        try {
+            $query = $db->getQuery(true)
+                ->select('u.id, u.name, u.username, u.email, u.registerDate, u.lastvisitDate')
+                ->from($db->quoteName('#__users', 'u'))
+                ->join('LEFT', $db->quoteName('#__user_usergroup_map', 'm') . ' ON ' . $db->quoteName('m.user_id') . ' = ' . $db->quoteName('u.id'))
+                ->where($db->quoteName('m.user_id') . ' IS NULL')
+                ->where($db->quoteName('u.block') . ' = 0')
+                ->order($db->quoteName('u.registerDate') . ' DESC');
+            $db->setQuery($query, 0, 500);
+            foreach ($db->loadAssocList() ?: [] as $row) {
+                $why = [MuruguardHelper::NO_GROUP_USER_REASON];
+                if (MuruguardHelper::isFalsePositive($falsePositives, 'nogroup_users', (string) $row['id'], MuruguardHelper::fingerprintReasons($why))) continue;
+                $this->dbFindings['nogroup_users'][] = [
+                    'id' => (int) $row['id'], 'name' => (string) $row['name'], 'username' => (string) $row['username'],
+                    'email' => (string) $row['email'], 'registered' => $row['registerDate'], 'lastvisit' => $row['lastvisitDate'],
+                    'matches' => $why,
+                ];
+            }
+        } catch (\Throwable $e) { /* non-fatal */ }
+
+        // JCE editor profiles: a profile planted by the 2026 JCE attack, or one whose upload settings allow a script
+        // type, keeps the site open to PHP uploads even after JCE is updated. See MuruguardHelper::jceProfileReasons().
+        try {
+            $query = $db->getQuery(true)
+                ->select($db->quoteName(['id', 'name', 'description', 'ordering', 'published', 'params']))
+                ->from($db->quoteName('#__wf_profiles'));
+            $db->setQuery($query);
+            foreach ($db->loadAssocList() ?: [] as $row) {
+                $reasons = MuruguardHelper::jceProfileReasons($row);
+                if ($reasons === []) continue;
+                // A planted profile that is switched off and allows no script type (what the fix leaves) is harmless.
+                if ((int) $row['published'] === 0 && MuruguardHelper::jceScriptUploadTypes((string) $row['params']) === []) continue;
+                $fingerprint = MuruguardHelper::fingerprintReasons($reasons);
+                if (MuruguardHelper::isFalsePositive($falsePositives, 'jce_profiles', (string) $row['id'], $fingerprint)) continue;
+                $this->dbFindings['jce_profiles'][] = [
+                    'id' => (int) $row['id'], 'name' => (string) $row['name'], 'published' => (int) $row['published'],
+                    'planted' => MuruguardHelper::jceProfileLooksPlanted($row), 'matches' => $reasons,
+                ];
+            }
+        } catch (\Throwable $e) { /* JCE is not installed, or its table could not be read: non-fatal */ }
 
         try {
             $query = $db->getQuery(true)->select('id, title, link, params')->from($db->quoteName('#__menu'));
@@ -2659,6 +2750,91 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
             $db->setQuery($update);
             $db->execute();
             $flash[] = Text::sprintf('COM_MURUGUARD_FLASH_CLEANED_MENU', $id);
+        }
+        return $flash;
+    }
+
+    /**
+     * Makes the selected JCE editor profiles safe. A profile planted by the attack (generated name, "Pwned"
+     * description or a far-negative ordering) is switched off; every profile also loses the script types from its
+     * upload settings. A legitimate profile such as Default stays published, since switching it off would leave the
+     * site without an editor. Nothing is deleted. Re-reads every row from the database rather than trusting the
+     * cached scan result.
+     */
+    public function cleanJceProfiles(array $ids): array
+    {
+        $db = $this->getDatabase();
+        $flash = [];
+
+        foreach ($ids as $id) {
+            $id = (int) $id;
+            $query = $db->getQuery(true)
+                ->select($db->quoteName(['id', 'name', 'description', 'ordering', 'published', 'params']))
+                ->from($db->quoteName('#__wf_profiles'))
+                ->where($db->quoteName('id') . ' = ' . $id);
+            $db->setQuery($query);
+            $row = $db->loadAssoc();
+            if ($row === null) { $flash[] = Text::sprintf('COM_MURUGUARD_FLASH_SKIPPED_ROW_NOT_FOUND', $id); continue; }
+            if (MuruguardHelper::jceProfileReasons($row) === []) { $flash[] = Text::sprintf('COM_MURUGUARD_FLASH_JCE_NOTHING', $id); continue; }
+
+            $strip = MuruguardHelper::jceStripScriptUploadTypes((string) $row['params']);
+            if ($strip === null) { $flash[] = Text::sprintf('COM_MURUGUARD_FLASH_JCE_BY_HAND', $id); continue; }
+            $planted = MuruguardHelper::jceProfileLooksPlanted($row);
+            $oldPublished = (int) $row['published'];
+            $newPublished = $planted ? 0 : $oldPublished;
+            if (!$strip['changed'] && $newPublished === $oldPublished) { $flash[] = Text::sprintf('COM_MURUGUARD_FLASH_JCE_NOTHING', $id); continue; }
+
+            $update = $db->getQuery(true)->update($db->quoteName('#__wf_profiles'))
+                ->set($db->quoteName('published') . ' = ' . $newPublished)
+                ->set($db->quoteName('params') . ' = ' . $db->quote($strip['cleaned']))
+                ->where($db->quoteName('id') . ' = ' . $id);
+            $db->setQuery($update);
+            $db->execute();
+            $flash[] = Text::sprintf($planted ? 'COM_MURUGUARD_FLASH_JCE_SWITCHED_OFF' : 'COM_MURUGUARD_FLASH_JCE_TYPES_REMOVED', $id, (string) $row['name']);
+        }
+        return $flash;
+    }
+
+    /**
+     * Blocks the selected accounts that belong to no user group, and ends their open sessions. The account itself is
+     * kept (nothing is deleted), and every id is checked again: an account that has since been given a group, is
+     * already blocked, or is the admin doing this is skipped. An account in no group has no rights, so blocking one
+     * can never leave the site without a Super User.
+     */
+    public function blockNoGroupUsers(array $ids): array
+    {
+        $db = $this->getDatabase();
+        $flash = [];
+        $selfId = 0;
+        try {
+            $identity = \MuruguardCompat::getUser();
+            if ($identity !== null) $selfId = (int) $identity->id;
+        } catch (\Throwable $e) { }
+
+        foreach ($ids as $id) {
+            $id = (int) $id;
+            if ($id <= 0) continue;
+            if ($id === $selfId) { $flash[] = Text::sprintf('COM_MURUGUARD_FLASH_NOGROUP_SELF', $id); continue; }
+            $query = $db->getQuery(true)
+                ->select('u.id, u.username, u.block, COUNT(m.group_id) AS ' . $db->quoteName('groups'))
+                ->from($db->quoteName('#__users', 'u'))
+                ->join('LEFT', $db->quoteName('#__user_usergroup_map', 'm') . ' ON ' . $db->quoteName('m.user_id') . ' = ' . $db->quoteName('u.id'))
+                ->where($db->quoteName('u.id') . ' = ' . $id)
+                ->group('u.id, u.username, u.block');
+            $db->setQuery($query);
+            $row = $db->loadAssoc();
+            if ($row === null) { $flash[] = Text::sprintf('COM_MURUGUARD_FLASH_SKIPPED_ROW_NOT_FOUND', $id); continue; }
+            if ((int) $row['groups'] > 0 || (int) $row['block'] !== 0) { $flash[] = Text::sprintf('COM_MURUGUARD_FLASH_NOGROUP_NOTHING', $id); continue; }
+
+            $db->setQuery($db->getQuery(true)->update($db->quoteName('#__users'))
+                ->set($db->quoteName('block') . ' = 1')
+                ->where($db->quoteName('id') . ' = ' . $id));
+            $db->execute();
+            try {
+                $db->setQuery($db->getQuery(true)->delete($db->quoteName('#__session'))->where($db->quoteName('userid') . ' = ' . $id));
+                $db->execute();
+            } catch (\Throwable $e) { /* sessions kept in another store: the block still stops the next login */ }
+            $flash[] = Text::sprintf('COM_MURUGUARD_FLASH_NOGROUP_BLOCKED', $id, (string) $row['username']);
         }
         return $flash;
     }

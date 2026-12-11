@@ -58,6 +58,43 @@ class MuruguardControllerScanner extends BaseController
     }
 
     /**
+     * Makes the selected JCE editor profiles safe: a planted profile is switched off, and script types are removed
+     * from every selected profile's upload settings. See MuruguardModelScanner::cleanJceProfiles().
+     */
+    public function cleanjceprofiles()
+    {
+        Session::checkToken() or jexit(Text::_('JINVALID_TOKEN'));
+        \MuruguardHelper::requireEditAccess();
+
+        $app = Factory::getApplication();
+        $ids = $this->getBulkField('jce_profile_ids_json', 'jce_profile_ids');
+
+        /** @var MuruguardModelScanner $model */
+        $model = $this->getModel('Scanner');
+        $flash = $model->cleanJceProfiles($ids);
+
+        $app->enqueueMessage('<pre>' . implode("\n", array_map('htmlspecialchars', $flash)) . '</pre>', 'info');
+        $this->setRedirect('index.php?option=com_muruguard');
+    }
+
+    /** Blocks the selected accounts that belong to no user group. See MuruguardModelScanner::blockNoGroupUsers(). */
+    public function blocknogroupusers()
+    {
+        Session::checkToken() or jexit(Text::_('JINVALID_TOKEN'));
+        \MuruguardHelper::requireEditAccess();
+
+        $app = Factory::getApplication();
+        $ids = $this->getBulkField('nogroup_user_ids_json', 'nogroup_user_ids');
+
+        /** @var MuruguardModelScanner $model */
+        $model = $this->getModel('Scanner');
+        $flash = $model->blockNoGroupUsers($ids);
+
+        $app->enqueueMessage('<pre>' . implode("\n", array_map('htmlspecialchars', $flash)) . '</pre>', 'info');
+        $this->setRedirect('index.php?option=com_muruguard');
+    }
+
+    /**
      * Triggered by the "Run Scan" and "Re-scan" forms.
      * Runs the full filesystem + DB scan, stores results in the session,
      * then redirects back to the display view so the URL stays clean.

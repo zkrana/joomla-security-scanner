@@ -1721,7 +1721,7 @@ class MuruguardHelper
         return rtrim(JPATH_ROOT, '/') . '/' . $rel;
     }
 
-    private const FALSE_POSITIVE_CATEGORIES = ['file', 'superusers', 'menu_xss', 'sppb_assets', 'rogue_iconfont', 'template_defacement', 'sppb_pages'];
+    private const FALSE_POSITIVE_CATEGORIES = ['file', 'superusers', 'menu_xss', 'sppb_assets', 'rogue_iconfont', 'template_defacement', 'sppb_pages', 'jce_profiles', 'nogroup_users'];
 
     /**
      * @param string $category One of FALSE_POSITIVE_CATEGORIES.
@@ -4793,6 +4793,190 @@ class MuruguardHelper
 
         if (!$changed) return ['cleaned' => $paramsJson, 'changed' => false];
         return ['cleaned' => json_encode($decoded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'changed' => true];
+    }
+
+    // ------------------------------------------------------------------
+    // JCE editor profiles (#__wf_profiles). The 2026 JCE attack
+    // (CVE-2026-48907) saves an editor profile that lets anyone upload a
+    // PHP file, or adds PHP to the allowed file types of the Default
+    // profile. The row stays after JCE itself is updated, so the hole
+    // stays open until the profile is fixed. Planted profiles seen on real
+    // sites: names like J108860 or U283276, ordering -99999 (so JCE picks
+    // them first), and browser.filetypes "images=jpg,png,php,phtml".
+    // ------------------------------------------------------------------
+
+    /** File types an editor profile must never allow for upload: anything a web server can run. */
+    public const JCE_SCRIPT_EXTENSIONS = ['php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar', 'pht', 'phps', 'shtml', 'cgi', 'pl', 'asp', 'aspx', 'jsp'];
+
+    /** An upload setting of a JCE profile: a key named "filetypes" or "extensions" (JCE's own names for allowed upload types). */
+    private static function isJceUploadTypesKey(string $key): bool
+    {
+        return (bool) preg_match('/(?:^|_)(?:filetypes|extensions)$/i', $key);
+    }
+
+    /** One type from a JCE list, as compared: lower case, without a leading dot or wildcard. */
+    private static function jceTypeName(string $type): string
+    {
+        return strtolower(trim($type, " .*\t\r\n"));
+    }
+
+    /**
+     * The file types in one JCE list value, such as "images=jpg,png;files=pdf" or "jpg,png": lower case, without the
+     * group names before "=".
+     *
+     * @return string[]
+     */
+    public static function jceTypeList(string $value): array
+    {
+        $types = [];
+        foreach (explode(';', $value) as $group) {
+            $pos = strpos($group, '=');
+            $list = $pos === false ? $group : substr($group, $pos + 1);
+            foreach (preg_split('/[,|\s]+/', $list) ?: [] as $t) {
+                $t = self::jceTypeName($t);
+                if ($t !== '') $types[] = $t;
+            }
+        }
+        return $types;
+    }
+
+    /**
+     * The upload settings of a JCE profile that allow a script type: key path => the script types it allows. Only
+     * "filetypes"/"extensions" values are read; other settings (allow_php included) are not judged, since they are
+     * normal on many sites and say nothing about uploads.
+     *
+     * @return array<string, string[]>
+     */
+    public static function jceScriptUploadTypes(string $paramsJson): array
+    {
+        $decoded = json_decode($paramsJson, true);
+        if (!is_array($decoded)) return [];
+        $out = [];
+        $walk = function (array $node, string $path) use (&$walk, &$out): void {
+            foreach ($node as $key => $value) {
+                $here = $path === '' ? (string) $key : $path . '.' . $key;
+                if (is_array($value)) {
+                    $walk($value, $here);
+                    continue;
+                }
+                if (!is_string($value) || !self::isJceUploadTypesKey((string) $key)) continue;
+                $bad = array_values(array_unique(array_intersect(self::jceTypeList($value), self::JCE_SCRIPT_EXTENSIONS)));
+                if ($bad !== []) $out[$here] = $bad;
+            }
+        };
+        $walk($decoded, '');
+        return $out;
+    }
+
+    /** One JCE list value with every script type taken out. Group names, order and separators are kept as written. */
+    public static function jceStripScriptTypes(string $value): string
+    {
+        $groups = explode(';', $value);
+        foreach ($groups as $i => $group) {
+            $pos = strpos($group, '=');
+            $label = $pos === false ? '' : substr($group, 0, $pos + 1);
+            $list = $pos === false ? $group : substr($group, $pos + 1);
+            $kept = [];
+            foreach (explode(',', $list) as $t) {
+                if (!in_array(self::jceTypeName($t), self::JCE_SCRIPT_EXTENSIONS, true)) $kept[] = $t;
+            }
+            $groups[$i] = $label . implode(',', $kept);
+        }
+        return implode(';', $groups);
+    }
+
+    /**
+     * A profile's params with every script type removed from its upload settings. Decoded as objects so an empty
+     * "{}" setting stays "{}". Null when the params cannot be read, or when a script type would still be allowed
+     * afterwards (a list written in a shape this does not know): such a row is left for the admin to fix by hand.
+     *
+     * @return array{cleaned:string, changed:bool}|null
+     */
+    public static function jceStripScriptUploadTypes(string $paramsJson): ?array
+    {
+        if (trim($paramsJson) === '') return ['cleaned' => $paramsJson, 'changed' => false];
+        $decoded = json_decode($paramsJson);
+        if (!is_object($decoded) && !is_array($decoded)) return null;
+        $changed = false;
+        $walk = function (&$node) use (&$walk, &$changed): void {
+            foreach ($node as $key => &$value) {
+                if (is_object($value) || is_array($value)) {
+                    $walk($value);
+                    continue;
+                }
+                if (!is_string($value) || !self::isJceUploadTypesKey((string) $key)) continue;
+                $clean = self::jceStripScriptTypes($value);
+                if ($clean !== $value) {
+                    $value = $clean;
+                    $changed = true;
+                }
+            }
+            unset($value);
+        };
+        $walk($decoded);
+        if (!$changed) {
+            return self::jceScriptUploadTypes($paramsJson) === [] ? ['cleaned' => $paramsJson, 'changed' => false] : null;
+        }
+        $cleaned = json_encode($decoded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (!is_string($cleaned) || self::jceScriptUploadTypes($cleaned) !== []) return null;
+        return ['cleaned' => $cleaned, 'changed' => true];
+    }
+
+    /** Why an account in no user group is listed. */
+    public const NO_GROUP_USER_REASON = 'Account is in no user group (Joomla never creates one like this)';
+
+    /**
+     * Why a Super User's rights look out of place, or null when they come through a group titled "Super Users".
+     * $groups are the account's groups that grant core.admin (id => title); an account whose full rights come only
+     * through some other group (a renamed one, or one given core.admin later) is worth a look.
+     *
+     * @param array<int,string> $groups
+     */
+    public static function superUserRightsReason(array $groups): ?string
+    {
+        if ($groups === []) return null;
+        foreach ($groups as $title) {
+            if (in_array(strtolower(trim((string) $title)), ['super users', 'super user'], true)) return null;
+        }
+        $names = array_map(static fn($t) => '"' . trim((string) $t) . '"', array_values($groups));
+        return 'Full admin rights come from the group ' . implode(', ', $names) . ', not from Super Users';
+    }
+
+    /** Signs that a JCE profile was planted rather than made by the site's owner: its name, description or ordering. */
+    public static function jceProfileLooksPlanted(array $row): bool
+    {
+        return self::jcePlantedReasons($row) !== [];
+    }
+
+    /** @return string[] */
+    private static function jcePlantedReasons(array $row): array
+    {
+        $reasons = [];
+        if (preg_match('/^[JU]\d{6}(?:\s*\(\d+\))?$/i', trim((string) ($row['name'] ?? '')))) {
+            $reasons[] = 'Generated name like J108860, used by the JCE profile attack';
+        }
+        if (preg_match('/\bpwned\b|\bRCE\b/i', (string) ($row['description'] ?? ''))) {
+            $reasons[] = 'Description names the attack ("Pwned" or "RCE")';
+        }
+        if ((int) ($row['ordering'] ?? 0) <= -1000) {
+            $reasons[] = 'Ordering ' . (int) $row['ordering'] . ' puts it ahead of every real profile, so JCE uses it first';
+        }
+        return $reasons;
+    }
+
+    /**
+     * Why a JCE profile row needs attention, or [] when it looks normal.
+     *
+     * @param array $row id, name, description, ordering, params
+     * @return string[]
+     */
+    public static function jceProfileReasons(array $row): array
+    {
+        $reasons = self::jcePlantedReasons($row);
+        foreach (self::jceScriptUploadTypes((string) ($row['params'] ?? '')) as $path => $types) {
+            $reasons[] = 'Lets users upload ' . implode(', ', $types) . ' files (' . $path . ')';
+        }
+        return $reasons;
     }
 
     /**

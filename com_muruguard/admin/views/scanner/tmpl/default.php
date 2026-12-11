@@ -2618,6 +2618,8 @@ $menuCount = count($dbFindings['menu_xss'] ?? []);
 $assetCount = count($dbFindings['sppb_assets'] ?? []) + count($dbFindings['rogue_iconfont'] ?? []);
 $sppbPageCount = count($dbFindings['sppb_pages'] ?? []);
 $deface = count($dbFindings['template_defacement'] ?? []);
+$jceProfileCount = count($dbFindings['jce_profiles'] ?? []);
+$noGroupUserCount = count($dbFindings['nogroup_users'] ?? []);
 $stats = [
     ['icon'=>'📁', 'num'=>$fc,         'label'=>Text::_('COM_MURUGUARD_LABEL_SUSPICIOUS_FILES'),
      'sub'=>$fc>0 ? Text::sprintf('COM_MURUGUARD_STAT_SUB_HIGH_MEDIUM', $this->highCount, $this->medCount) : Text::_('COM_MURUGUARD_STAT_SUB_FS_CLEAN'),
@@ -2706,6 +2708,8 @@ $tabs = [
     ['id' => 'cleanable',  'emoji' => '🧹', 'title' => Text::_('COM_MURUGUARD_TAB_CLEANABLE_FILES'),     'count' => $cleanableCount],
     ['id' => 'users',      'emoji' => '👤', 'title' => Text::_('COM_MURUGUARD_TAB_SUPER_USERS'),         'count' => $suCount],
     ['id' => 'menu',       'emoji' => '🔗', 'title' => Text::_('COM_MURUGUARD_TAB_MENU_XSS'),            'count' => $menuCount],
+    ['id' => 'jce',        'emoji' => '✏️', 'title' => Text::_('COM_MURUGUARD_TAB_JCE_PROFILES'),        'count' => $jceProfileCount],
+    ['id' => 'nogroup',    'emoji' => '👥', 'title' => Text::_('COM_MURUGUARD_TAB_NOGROUP_USERS'),       'count' => $noGroupUserCount],
     ['id' => 'assets',     'emoji' => '🗄', 'title' => Text::_('COM_MURUGUARD_TAB_SPPB_ASSETS'),         'count' => $assetCount],
     ['id' => 'sppbpages',  'emoji' => '📄', 'title' => Text::_('COM_MURUGUARD_TAB_SPPB_PAGES'),          'count' => $sppbPageCount],
     ['id' => 'template',   'emoji' => '🖼', 'title' => Text::_('COM_MURUGUARD_TAB_DEFACEMENT'),          'count' => $deface],
@@ -3153,6 +3157,141 @@ function muru_render_file_row(array $f, bool $showCleanPreview = false, bool $sh
 <?php endif; ?>
 <?php muru_section_close(); ?>
 
+<!-- ── 3a. JCE editor profiles (planted profiles, script upload types) ─ -->
+<?php muru_section_open('sec-jce', '✏️', Text::_('COM_MURUGUARD_SECTION_JCE_PROFILES'), $jceProfileCount); ?>
+<?php if (empty($dbFindings['jce_profiles'])): ?>
+    <div class="flex items-center gap-3 text-green-700 bg-green-50 rounded-xl p-[10px]">
+        <span class="text-2xl">✅</span><span class="font-medium"><?= Text::_('COM_MURUGUARD_NO_JCE_PROFILES') ?></span>
+    </div>
+<?php else: ?>
+    <p class="text-sm text-gray-600 mb-3"><?= Text::_('COM_MURUGUARD_JCE_PROFILES_INTRO') ?></p>
+    <?php $tag = $this->canEdit ? 'form' : 'div'; ?>
+    <<?= $tag ?><?php if ($this->canEdit): ?> action="index.php?option=com_muruguard&task=scanner.cleanjceprofiles" method="post" id="muru-cleanjceprofiles-form"
+          onsubmit="return confirm('<?= Text::_('COM_MURUGUARD_CONFIRM_CLEAN_JCE_PROFILES', true) ?>');"<?php endif; ?>>
+        <?php if ($this->canEdit): ?>
+        <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-3">
+                <label class="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+                    <input type="checkbox" class="w-4 h-4 rounded border-gray-300"
+                           onclick="document.querySelectorAll('.muru-jce-chk').forEach(c=>c.checked=this.checked);">
+                    <?= Text::_('COM_MURUGUARD_SELECT_ALL') ?>
+                </label>
+            </div>
+        </div>
+        <?php endif; ?>
+        <div class="tbl-wrap rounded-xl border border-gray-100 overflow-hidden mb-4">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="bg-gray-50 border-b border-gray-100">
+                        <th class="w-10 px-4 py-3"></th>
+                        <?php foreach (['COM_MURUGUARD_COL_ID','COM_MURUGUARD_COL_JCE_PROFILE','COM_MURUGUARD_COL_JCE_STATE','COM_MURUGUARD_COL_MATCHED_SIGNATURES'] as $h): ?>
+                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider"><?= Text::_($h) ?></th>
+                        <?php endforeach; ?>
+                        <th class="w-10 px-4 py-3"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-50">
+                <?php foreach ($dbFindings['jce_profiles'] as $p): ?>
+                    <tr class="hover:bg-red-50/40 bg-red-50/20 transition-colors">
+                        <td class="px-4 py-3"><?php if ($this->canEdit): ?><input type="checkbox" class="muru-jce-chk w-4 h-4 rounded border-gray-300" name="jce_profile_ids[]" value="<?= (int) $p['id'] ?>"><?php endif; ?></td>
+                        <td class="px-4 py-3 text-xs font-mono text-gray-500"><?= (int) $p['id'] ?></td>
+                        <td class="px-4 py-3 font-medium"><?= htmlspecialchars((string) $p['name']) ?>
+                            <?php if (!empty($p['planted'])): ?><span class="ml-1 text-xs font-bold text-red-700"><?= Text::_('COM_MURUGUARD_JCE_PLANTED') ?></span><?php endif; ?></td>
+                        <td class="px-4 py-3 text-xs text-gray-600"><?= Text::_(!empty($p['published']) ? 'COM_MURUGUARD_JCE_STATE_ON' : 'COM_MURUGUARD_JCE_STATE_OFF') ?></td>
+                        <td class="px-4 py-3 text-xs text-amber-700 font-medium"><?= htmlspecialchars(implode('; ', $p['matches'] ?? [])) ?></td>
+                        <td class="px-4 py-3"><?php muru_mark_safe_button('jce_profiles', (string) $p['id'], $p['matches'] ?? [], $this->canEdit); ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php if ($this->canEdit): ?>
+        <?= HTMLHelper::_('form.token') ?>
+        <div class="flex items-center gap-3">
+            <button type="submit"
+                    class="inline-flex items-center gap-2 px-5 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-bold rounded-xl shadow transition-colors">
+                🧹 <?= Text::_('COM_MURUGUARD_CLEAN_JCE_PROFILES_BTN') ?>
+            </button>
+            <span class="text-xs text-gray-400"><?= Text::_('COM_MURUGUARD_CLEAN_JCE_PROFILES_HINT') ?></span>
+        </div>
+        <?php else: ?>
+        <div class="flex items-center gap-2 text-xs text-gray-500">
+            <span class="text-base">🔒</span>
+            <span><?= Text::_('COM_MURUGUARD_LOCKED_EDIT_MENU') ?></span>
+        </div>
+        <?php endif; ?>
+    </<?= $tag ?>>
+<?php endif; ?>
+<?php muru_section_close(); ?>
+
+<!-- ── 3b. Accounts in no user group ─────────────────────────────── -->
+<?php muru_section_open('sec-nogroup', '👤', Text::_('COM_MURUGUARD_SECTION_NOGROUP_USERS'), $noGroupUserCount); ?>
+<?php if (empty($dbFindings['nogroup_users'])): ?>
+    <div class="flex items-center gap-3 text-green-700 bg-green-50 rounded-xl p-[10px]">
+        <span class="text-2xl">✅</span><span class="font-medium"><?= Text::_('COM_MURUGUARD_NO_NOGROUP_USERS') ?></span>
+    </div>
+<?php else: ?>
+    <p class="text-sm text-gray-600 mb-3"><?= Text::_('COM_MURUGUARD_NOGROUP_USERS_INTRO') ?></p>
+    <?php $tag = $this->canEdit ? 'form' : 'div'; ?>
+    <<?= $tag ?><?php if ($this->canEdit): ?> action="index.php?option=com_muruguard&task=scanner.blocknogroupusers" method="post" id="muru-blocknogroupusers-form"
+          onsubmit="return confirm('<?= Text::_('COM_MURUGUARD_CONFIRM_BLOCK_NOGROUP_USERS', true) ?>');"<?php endif; ?>>
+        <?php if ($this->canEdit): ?>
+        <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-3">
+                <label class="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+                    <input type="checkbox" class="w-4 h-4 rounded border-gray-300"
+                           onclick="document.querySelectorAll('.muru-nogroup-chk').forEach(c=>c.checked=this.checked);">
+                    <?= Text::_('COM_MURUGUARD_SELECT_ALL') ?>
+                </label>
+            </div>
+        </div>
+        <?php endif; ?>
+        <div class="tbl-wrap rounded-xl border border-gray-100 overflow-hidden mb-4">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="bg-gray-50 border-b border-gray-100">
+                        <th class="w-10 px-4 py-3"></th>
+                        <?php foreach (['COM_MURUGUARD_COL_ID','COM_MURUGUARD_COL_USERNAME','COM_MURUGUARD_COL_EMAIL','COM_MURUGUARD_COL_REGISTERED','COM_MURUGUARD_COL_LAST_VISIT'] as $h): ?>
+                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider"><?= Text::_($h) ?></th>
+                        <?php endforeach; ?>
+                        <th class="w-10 px-4 py-3"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-50">
+                <?php foreach ($dbFindings['nogroup_users'] as $u): ?>
+                    <tr class="hover:bg-amber-50/40 transition-colors">
+                        <td class="px-4 py-3"><?php if ($this->canEdit): ?><input type="checkbox" class="muru-nogroup-chk w-4 h-4 rounded border-gray-300" name="nogroup_user_ids[]" value="<?= (int) $u['id'] ?>"><?php endif; ?></td>
+                        <td class="px-4 py-3 text-xs font-mono text-gray-500"><?= (int) $u['id'] ?></td>
+                        <td class="px-4 py-3 font-medium"><a class="text-indigo-600 hover:underline" href="index.php?option=com_users&task=user.edit&id=<?= (int) $u['id'] ?>"><?= htmlspecialchars((string) $u['username']) ?></a>
+                            <span class="block text-xs text-gray-400"><?= htmlspecialchars((string) $u['name']) ?></span></td>
+                        <td class="px-4 py-3 text-xs text-gray-600"><?= htmlspecialchars((string) $u['email']) ?></td>
+                        <td class="px-4 py-3 text-xs text-gray-500"><?= htmlspecialchars((string) ($u['registered'] ?? '')) ?></td>
+                        <td class="px-4 py-3 text-xs text-gray-500"><?= htmlspecialchars((string) ($u['lastvisit'] ?? '') ?: Text::_('COM_MURUGUARD_NEVER')) ?></td>
+                        <td class="px-4 py-3"><?php muru_mark_safe_button('nogroup_users', (string) $u['id'], $u['matches'] ?? [], $this->canEdit); ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php if ($this->canEdit): ?>
+        <?= HTMLHelper::_('form.token') ?>
+        <div class="flex items-center gap-3">
+            <button type="submit"
+                    class="inline-flex items-center gap-2 px-5 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-bold rounded-xl shadow transition-colors">
+                🚫 <?= Text::_('COM_MURUGUARD_BLOCK_NOGROUP_USERS_BTN') ?>
+            </button>
+            <span class="text-xs text-gray-400"><?= Text::_('COM_MURUGUARD_BLOCK_NOGROUP_USERS_HINT') ?></span>
+        </div>
+        <?php else: ?>
+        <div class="flex items-center gap-2 text-xs text-gray-500">
+            <span class="text-base">🔒</span>
+            <span><?= Text::_('COM_MURUGUARD_LOCKED_EDIT_MENU') ?></span>
+        </div>
+        <?php endif; ?>
+    </<?= $tag ?>>
+<?php endif; ?>
+<?php muru_section_close(); ?>
+
 <!-- ── 3c. SP Page Builder content (stored scripts, report-only) ── -->
 <?php muru_section_open('sec-sppbpages', '📄', Text::_('COM_MURUGUARD_SECTION_SPPB_PAGES'), $sppbPageCount); ?>
 <?php if (empty($dbFindings['sppb_pages'])): ?>
@@ -3567,6 +3706,8 @@ var muruFpToken = <?= json_encode(\Joomla\CMS\Session\Session::getFormToken()) ?
     muruConsolidateCheckboxes('muru-files-form', 'muru-file-chk', 'targets_json');
     muruConsolidateCheckboxes('muru-cleancode-form', 'muru-file-chk', 'targets_json');
     muruConsolidateCheckboxes('muru-cleanmenu-form', 'muru-menu-chk', 'menu_xss_ids_json');
+    muruConsolidateCheckboxes('muru-cleanjceprofiles-form', 'muru-jce-chk', 'jce_profile_ids_json');
+    muruConsolidateCheckboxes('muru-blocknogroupusers-form', 'muru-nogroup-chk', 'nogroup_user_ids_json');
     muruConsolidateCheckboxes('muru-deleteassets-form', 'muru-asset-chk', 'rogue_asset_ids_json');
     muruConsolidateCheckboxes('muru-template-form', 'muru-template-chk', 'template_defacement_ids_json');
 
