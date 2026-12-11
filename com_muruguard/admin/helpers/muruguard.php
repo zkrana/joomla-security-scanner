@@ -2260,7 +2260,7 @@ class MuruguardHelper
         $fh = @fopen($cachePath, 'c+');
         if ($fh !== false) {
             if (@flock($fh, LOCK_EX)) {
-                self::rewriteLockedDataFile($fh, ['fetchedAt' => time(), 'advisories' => $fetched]);
+                self::rewriteLockedDataFile($fh, ['fetchedAt' => time(), 'advisories' => $fetched, 'coreFixes' => self::$lastCoreFixes]);
                 fflush($fh);
                 flock($fh, LOCK_UN);
             }
@@ -2268,6 +2268,61 @@ class MuruguardHelper
         }
 
         return $fetched;
+    }
+
+    /** @var array Fixes for end-of-life Joomla 3/4 core flaws from the last feed fetch (see helpers/corefix.php). */
+    protected static $lastCoreFixes = [];
+
+    /** The core fixes from the cached feed: no network call. [] when the feed was never fetched. */
+    public static function cachedCoreFixes(): array
+    {
+        $path = self::vulnFeedCacheFilePath();
+        if (!is_file($path)) return [];
+        $d = json_decode(self::stripDataFileStub((string) @file_get_contents($path)), true);
+        return is_array($d) && isset($d['coreFixes']) && is_array($d['coreFixes']) ? $d['coreFixes'] : [];
+    }
+
+    /** Canonical (non-www) store API host: www redirects, and PHP's stream wrapper turns a redirected POST into a broken GET. */
+    private const DASHBOARD_API_BASE = 'https://store.lyzerslab.com/api';
+
+    /**
+     * POST JSON to a store endpoint and read JSON back: canonical host, no redirect-following, size-capped read.
+     * 'ok' means a JSON object came back; the caller checks what it says.
+     */
+    public static function callDashboardApi(string $path, array $payload, int $maxResponseBytes = 65536, int $timeoutSeconds = 30): array
+    {
+        $body = json_encode($payload);
+        if ($body === false) return ['ok' => false, 'error' => 'encode_failed', 'data' => null];
+
+        try {
+            $context = stream_context_create(['http' => [
+                'method'          => 'POST',
+                'header'          => "Content-Type: application/json\r\n",
+                'content'         => $body,
+                'timeout'         => $timeoutSeconds,
+                'ignore_errors'   => true,
+                'follow_location' => 0,
+                'max_redirects'   => 0,
+            ]]);
+            $handle = @fopen(self::DASHBOARD_API_BASE . $path, 'rb', false, $context);
+            if ($handle === false) {
+                return ['ok' => false, 'error' => 'unreachable', 'data' => null];
+            }
+            $response = @stream_get_contents($handle, $maxResponseBytes);
+            fclose($handle);
+            if ($response === false || $response === '') {
+                return ['ok' => false, 'error' => 'unreachable', 'data' => null];
+            }
+
+            $data = json_decode($response, true);
+            if (!is_array($data)) {
+                return ['ok' => false, 'error' => 'bad_response', 'data' => null];
+            }
+
+            return ['ok' => true, 'error' => null, 'data' => $data];
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'error' => 'exception', 'data' => null];
+        }
     }
 
     /** Isolated for testability -- swap/mock this in tests rather than the caching wrapper above. */
@@ -2280,6 +2335,7 @@ class MuruguardHelper
 
             $data = json_decode($response, true);
             if (!is_array($data) || !isset($data['advisories']) || !is_array($data['advisories'])) return null;
+            self::$lastCoreFixes = isset($data['coreFixes']) && is_array($data['coreFixes']) ? array_values($data['coreFixes']) : [];
 
             return $data['advisories'];
         } catch (\Throwable $e) {

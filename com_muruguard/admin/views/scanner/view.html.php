@@ -49,6 +49,10 @@ class MuruguardViewScanner extends HtmlView
     public $isSuperUser = false;
     /** Installs the install guard stopped (see MuruguardPackageScan), shown on the Dashboard until removed. */
     public $installGuardHeld = [];
+    /** Fixes for end-of-life Joomla 3/4 core flaws that concern this site (see MuruguardCoreFix::forThisSite()). */
+    public $coreFixes = [];
+    /** Opt-in detection sharing: the rows the owner may choose to send (see MuruguardDetectShare). */
+    public $shareRows = [];
     /** Security presets: active level, plans and Undo (see MuruguardModelScanner::getSecurityPresetState()). */
     public $securityPresets = [];
     public $sppbGuardEndpoints = true;
@@ -136,6 +140,11 @@ class MuruguardViewScanner extends HtmlView
         try {
             require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/packagescan.php';
             $this->installGuardHeld = \MuruguardPackageScan::held();
+        } catch (\Throwable $e) { }
+        // From the cached feed only (no network call here).
+        try {
+            require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/corefix.php';
+            $this->coreFixes = \MuruguardCoreFix::forThisSite();
         } catch (\Throwable $e) { }
 
         /** @var MuruguardModelScanner $model */
@@ -258,6 +267,14 @@ class MuruguardViewScanner extends HtmlView
         if ($hasCache) {
             $this->fileFindings = $model->getFileFindings();
             $this->dbFindings   = $model->getDbFindings();
+
+            // Opt-in detection sharing (off by default): what the owner may choose to send from this scan.
+            try {
+                if (ComponentHelper::getParams('com_muruguard')->get('detection_sharing', 0) && $this->fileFindings) {
+                    require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/detectshare.php';
+                    $this->shareRows = \MuruguardDetectShare::forFindings($this->fileFindings);
+                }
+            } catch (\Throwable $e) { }
 
             // Same #__extensions registry cross-check scanFilesystem()/
             // deleteTargets() already use server-side (see

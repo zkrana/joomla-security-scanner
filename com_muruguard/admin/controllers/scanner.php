@@ -114,6 +114,43 @@ class MuruguardControllerScanner extends BaseController
         $this->setRedirect('index.php?option=com_muruguard#install-guard');
     }
 
+    /**
+     * Opt-in detection sharing: sends the rows the owner ticked (hash, size, type, rule) and, only where ticked, the
+     * file. Only when sharing is switched on in Options. Nothing that identifies the site is sent.
+     */
+    public function detectionshare()
+    {
+        Session::checkToken() or jexit(Text::_('JINVALID_TOKEN'));
+        \MuruguardHelper::requireAdminAccess();
+        $app = Factory::getApplication();
+        if (!ComponentHelper::getParams('com_muruguard')->get('detection_sharing', 0)) {
+            $this->setRedirect('index.php?option=com_muruguard');
+            return;
+        }
+        require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/detectshare.php';
+        $in = $app->input;
+        $clean = static function ($list): array {
+            return array_values(array_filter(array_map('strval', (array) $list), static function ($h) { return preg_match('/^[a-f0-9]{64}$/', $h) === 1; }));
+        };
+        /** @var MuruguardModelScanner $model */
+        $model = $this->getModel('Scanner');
+        $sent = \MuruguardDetectShare::send($model->getFileFindings(), $clean($in->get('share', [], 'array')), $clean($in->get('share_file', [], 'array')));
+        $app->enqueueMessage($sent < 0 ? Text::_('COM_MURUGUARD_SHARE_FAILED') : Text::plural('COM_MURUGUARD_SHARE_SENT', $sent), $sent < 0 ? 'error' : 'message');
+        $this->setRedirect('index.php?option=com_muruguard#detection-share');
+    }
+
+    /** Applies one fix for an end-of-life Joomla core flaw (Super Users only: it writes a core PHP file). */
+    public function corefixapply()
+    {
+        Session::checkToken() or jexit(Text::_('JINVALID_TOKEN'));
+        \MuruguardHelper::requireSuperUser();
+        require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/corefix.php';
+        $app = Factory::getApplication();
+        $res = \MuruguardCoreFix::apply((string) $app->input->getCmd('id', ''));
+        $app->enqueueMessage(Text::_('COM_MURUGUARD_COREFIX_' . strtoupper($res)), $res === 'ok' ? 'message' : 'error');
+        $this->setRedirect('index.php?option=com_muruguard#core-fixes');
+    }
+
     /** Install guard: removes one held package from the list, with its held files. */
     public function installguarddismiss()
     {

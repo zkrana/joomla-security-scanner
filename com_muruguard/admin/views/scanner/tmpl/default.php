@@ -1303,6 +1303,62 @@ if ($noticeCount > 0):
 </div><!-- /#muru-insights-wrap -->
 
 <?php
+/* ── Opt-in detection sharing (see helpers/detectshare.php): only when switched on and the scan found shareable files ── */
+$shareRows = $this->shareRows ?? [];
+if (!empty($shareRows) && $this->canAdmin):
+?>
+<details id="detection-share" class="anim-in rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 mb-5">
+    <summary class="cursor-pointer font-bold text-sm text-indigo-900">📡 <?= Text::sprintf('COM_MURUGUARD_SHARE_TITLE', count($shareRows)) ?></summary>
+    <p class="text-xs text-gray-600 mt-2 mb-3"><?= Text::_('COM_MURUGUARD_SHARE_INTRO') ?></p>
+    <form method="post" action="index.php?option=com_muruguard&task=scanner.detectionshare">
+        <div class="tbl-wrap rounded-lg border border-gray-200 bg-white overflow-x-auto mb-3">
+            <table class="w-full text-xs">
+                <thead><tr class="bg-gray-50 text-left text-gray-500"><th class="px-3 py-2"><?= Text::_('COM_MURUGUARD_SHARE_COL_SEND') ?></th><th class="px-3 py-2"><?= Text::_('COM_MURUGUARD_SHARE_COL_FILE') ?></th><th class="px-3 py-2">SHA-256</th><th class="px-3 py-2"><?= Text::_('COM_MURUGUARD_SHARE_COL_RULE') ?></th><th class="px-3 py-2"><?= Text::_('COM_MURUGUARD_SHARE_COL_ALSO_FILE') ?></th></tr></thead>
+                <tbody class="divide-y divide-gray-100">
+                <?php foreach ($shareRows as $r): ?>
+                    <tr>
+                        <td class="px-3 py-2"><input type="checkbox" name="share[]" value="<?= htmlspecialchars($r['sha256']) ?>" checked></td>
+                        <td class="px-3 py-2 font-mono" title="<?= Text::_('COM_MURUGUARD_SHARE_PATH_NOT_SENT') ?>"><?= htmlspecialchars($r['rel']) ?> <span class="text-gray-400">(<?= (int) $r['size'] ?> B)</span></td>
+                        <td class="px-3 py-2 font-mono text-gray-500"><?= htmlspecialchars(substr($r['sha256'], 0, 16)) ?>…</td>
+                        <td class="px-3 py-2"><?= htmlspecialchars($r['signature']) ?></td>
+                        <td class="px-3 py-2"><?php if ($r['size'] > 0 && $r['size'] <= \MuruguardDetectShare::MAX_FILE_BYTES): ?><input type="checkbox" name="share_file[]" value="<?= htmlspecialchars($r['sha256']) ?>"><?php else: ?>–<?php endif; ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?= HTMLHelper::_('form.token') ?>
+        <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700"><?= Text::_('COM_MURUGUARD_SHARE_SEND') ?></button>
+    </form>
+</details>
+<?php endif; ?>
+
+<?php
+/* ── Fixes for end-of-life Joomla 3/4 core flaws (see helpers/corefix.php): shown only when one concerns this site ── */
+$coreFixes = $this->coreFixes ?? [];
+if (!empty($coreFixes)):
+?>
+<div id="core-fixes" class="anim-in rounded-xl border-l-4 p-4 mb-5 shadow-sm" style="background:#fffbeb; border-color:#d97706; color:#78350f">
+    <p class="font-bold text-sm mb-1">🩹 <?= Text::_('COM_MURUGUARD_COREFIX_TITLE') ?></p>
+    <p class="text-xs mb-3"><?= Text::sprintf('COM_MURUGUARD_COREFIX_INTRO', htmlspecialchars(defined('JVERSION') ? JVERSION : '')) ?></p>
+    <ul class="space-y-2">
+        <?php foreach ($coreFixes as $cf): ?>
+        <li class="bg-white rounded-lg border border-amber-100 p-3 text-gray-800 flex flex-wrap items-center justify-between gap-2">
+            <span><strong><?= htmlspecialchars($cf['title']) ?></strong><?= $cf['cve'] !== '' ? ' <code class="text-xs">' . htmlspecialchars($cf['cve']) . '</code>' : '' ?>
+                <span class="block text-xs text-gray-500"><code><?= htmlspecialchars($cf['file']) ?></code> · <?= Text::_('COM_MURUGUARD_COREFIX_STATUS_' . strtoupper($cf['status'])) ?></span></span>
+            <?php if ($cf['status'] === 'apply' && $this->isSuperUser): ?>
+            <form method="post" action="index.php?option=com_muruguard&task=scanner.corefixapply" onsubmit="return confirm('<?= Text::_('COM_MURUGUARD_COREFIX_CONFIRM', true) ?>');">
+                <input type="hidden" name="id" value="<?= htmlspecialchars($cf['id']) ?>"><?= HTMLHelper::_('form.token') ?>
+                <button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-600 hover:bg-amber-700 text-white"><?= Text::_('COM_MURUGUARD_COREFIX_APPLY') ?></button>
+            </form>
+            <?php endif; ?>
+        </li>
+        <?php endforeach; ?>
+    </ul>
+</div>
+<?php endif; ?>
+
+<?php
 /* ── Install guard: installs stopped before any file was copied (see MuruguardPackageScan) ── */
 $guardHeld = $this->installGuardHeld ?? [];
 if (!empty($guardHeld)):
