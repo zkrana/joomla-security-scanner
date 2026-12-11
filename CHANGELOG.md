@@ -24,6 +24,7 @@ A feature release for every supported Joomla version (3.10 to 6): every extensio
 * **Unblock link by e-mail.** A site owner blocked by the Shield can enter the e-mail address of their Super User account on the blocked page and get a one-time link (valid 30 minutes) that lets their IP in for 24 hours. Requests are limited, and the reply is the same for any address.
 * **Ransomware signs.** The scan finds ransom notes, files renamed with an encryption ending and PHP files that are no longer readable code, and lists the encrypted files as one finding with a count. The advice is a restore from a backup and a core repair, never a delete; converted pictures and compressed copies are not mistaken for encrypted files.
 * **Files that can send mail or accept uploads.** A PHP file outside Joomla's core and extension folders that sends e-mail with data from the web request, or saves uploads with no file-type check, gets a review note, the way attackers leave a door to come back after a clean-up.
+* **Nginx and IIS rules.** Every rule of the .htaccess hardening advisor now also shows the matching Nginx and IIS lines, and a ready web.config block sits at the end of the list. MuRu Guard still changes only .htaccess.
 * **Known flaws in your Joomla version.** The Vulnerable Extensions list and the banner above the Dashboard now include published flaws of the Joomla version the site runs, with the version that fixes them and a link to Joomla Update.
 
 ### Changed

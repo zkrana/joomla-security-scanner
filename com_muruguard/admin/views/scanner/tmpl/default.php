@@ -2655,12 +2655,28 @@ foreach ($htaccessChecks as $c) { $htaccessByCategory[$c['category']][] = $c; }
                             <?php if (!$c['present']): ?>
                                 <p class="muru-hc-rule-label"><?= Text::_('COM_MURUGUARD_HTACCESS_SUGGESTED_RULE') ?></p>
                                 <pre class="muru-hc-rule"><?= htmlspecialchars($c['suggestion']) ?></pre>
+                                <?php if (!empty($c['nginx']) || !empty($c['iis'])): ?>
+                                    <details class="muru-hc-other-servers" style="margin:6px 0">
+                                        <summary style="cursor:pointer;font-size:11.5px;font-weight:600;color:#4338ca"><?= Text::_('COM_MURUGUARD_HTACCESS_OTHER_SERVERS') ?></summary>
+                                        <?php if (!empty($c['nginx'])): ?>
+                                            <p class="muru-hc-rule-label">Nginx</p><pre class="muru-hc-rule"><?= htmlspecialchars($c['nginx']) ?></pre>
+                                        <?php endif; ?>
+                                        <?php if (!empty($c['iis'])): ?>
+                                            <p class="muru-hc-rule-label">IIS (web.config)</p><pre class="muru-hc-rule"><?= htmlspecialchars($c['iis']) ?></pre>
+                                        <?php endif; ?>
+                                    </details>
+                                <?php endif; ?>
                             <?php endif; ?>
                         </div>
                     </details>
                 <?php endforeach; ?>
             <?php endforeach; ?>
         </div>
+        <details style="margin: 0 24px 16px;">
+            <summary style="cursor:pointer; font-size:12px; font-weight:700; color:#4338ca;"><?= Text::_('COM_MURUGUARD_IIS_SNIPPET_TOGGLE') ?></summary>
+            <p style="font-size:11.5px; color:#6b7280; margin:8px 0;"><?= Text::_('COM_MURUGUARD_IIS_SNIPPET_DESC') ?></p>
+            <pre style="background:#0f172a; color:#e2e8f0; padding:12px; border-radius:8px; font-size:11px; overflow-x:auto; white-space:pre; line-height:1.5;height:200px;"><?= htmlspecialchars(\MuruguardHelper::iisHardeningSnippetFrom($this->htaccess['checks'] ?? [])) ?></pre>
+        </details>
         <div id="muru-htaccess-modal-footer"><?= Text::sprintf('COM_MURUGUARD_HTACCESS_NOTE', htmlspecialchars($this->htaccess['path'])) ?></div>
     </div>
 </div>

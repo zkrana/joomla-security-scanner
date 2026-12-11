@@ -5240,6 +5240,32 @@ class MuruguardHelper
     }
 
     /**
+     * IIS equivalent of getHtaccessSuggestions()'s rule set, as one web.config to merge into the site's own. Text
+     * only: MuRu Guard never writes server config outside .htaccess. Built from the same checks' 'iis' entries, so
+     * the two cannot drift apart. Content-Security-Policy is left out (test it first).
+     */
+    public static function iisHardeningSnippetFrom(array $checks): string
+    {
+        $rules = [];
+        $headers = [];
+        foreach ($checks as $c) {
+            $iis = (string) ($c['iis'] ?? '');
+            if ($iis === '' || ($c['id'] ?? '') === 'header_csp') continue;
+            if (strpos($iis, '<rule ') === 0) $rules[] = $iis;
+            elseif (strpos($iis, '<add ') === 0) $headers[] = $iis;
+        }
+        $indent = static function (string $block, int $n): string {
+            return implode("\n", array_map(static function ($l) use ($n) { return str_repeat(' ', $n) . $l; }, explode("\n", $block)));
+        };
+        return "<!-- MuRu Guard: IIS equivalent of the .htaccess hardening checklist. Merge into the site's web.config.\n"
+            . "     The rules need the IIS URL Rewrite module. Content-Security-Policy is left out: test it first. -->\n"
+            . "<configuration>\n  <system.webServer>\n    <directoryBrowse enabled=\"false\" />\n"
+            . "    <rewrite>\n      <rules>\n" . implode("\n", array_map(static function ($r) use ($indent) { return $indent($r, 8); }, $rules)) . "\n      </rules>\n    </rewrite>\n"
+            . "    <httpProtocol>\n      <customHeaders>\n" . implode("\n", array_map(static function ($h) use ($indent) { return $indent($h, 8); }, $headers)) . "\n      </customHeaders>\n    </httpProtocol>\n"
+            . "  </system.webServer>\n</configuration>\n";
+    }
+
+    /**
      * Read-only .htaccess hardening advisor -- reads the site's actual
      * root .htaccess (if any) and checks it against a fixed set of
      * recommended directives, most directly relevant to what this
@@ -5356,6 +5382,8 @@ class MuruguardHelper
             'present' => $blocksExecution && $mentionsUploadDir,
             'explanation' => 'A webshell dropped into a normally-writable folder (media, images, uploads, tmp, cache, ...) still runs the moment it\'s requested unless Apache itself refuses to execute PHP there -- this blocks it at the server level even before this scanner ever gets a chance to find and remove the file.',
             'suggestion' => "<IfModule mod_rewrite.c>\n    RewriteEngine On\n    RewriteCond %{REQUEST_URI} ^/(media|images|uploads|tmp|cache|files)/ [NC]\n    RewriteCond %{REQUEST_URI} \\.(php|phtml|phar|php[0-9]|pht)\$ [NC]\n    RewriteRule .* - [F,L]\n</IfModule>",
+            'nginx' => "location ~* ^/(media|images|uploads|tmp|cache|files)/.*\\.(php|phtml|phar|php[0-9]|pht)\$ {\n    deny all;\n}",
+            'iis' => "<rule name=\"MuRu Guard: no PHP in uploads\" stopProcessing=\"true\">\n  <match url=\"^(media|images|uploads|tmp|cache|files)/.*\\.(php|phtml|phar|php[0-9]|pht)\$\" ignoreCase=\"true\" />\n  <action type=\"CustomResponse\" statusCode=\"403\" />\n</rule>",
         ];
 
         // 2. Directory listing disabled.
@@ -5367,6 +5395,8 @@ class MuruguardHelper
             'present' => $has('/Options\s+[^\n]*-Indexes/i') || $has('/IndexIgnore\s+\*/i'),
             'explanation' => 'Without this, browsing directly to a folder with no index file (e.g. an upload directory) lists every file in it -- handing an attacker a directory of exactly what to try requesting, and revealing dropped files that were otherwise hidden.',
             'suggestion' => "Options -Indexes",
+            'nginx' => "autoindex off;",
+            'iis' => "<directoryBrowse enabled=\"false\" />",
         ];
 
         // 3. Sensitive files/dotfiles blocked from direct web access --
@@ -5380,6 +5410,8 @@ class MuruguardHelper
             'present' => $has('/<FilesMatch[^>]*\\\\\.(?:env|git|bak|sql)[^>]*>/i') || $has('/RewriteRule[^\n]*\\\\.(?:env|git)/i'),
             'explanation' => 'A .env file, .git directory, composer.lock, or a stray .sql/.bak backup sitting in the webroot can leak database credentials or the exact software versions in use if it\'s ever requested directly -- none of this is meant to be served over HTTP at all.',
             'suggestion' => "<FilesMatch \"(?i)(\\.env|\\.git.*|composer\\.(json|lock)|.*\\.sql|.*\\.bak)\$\">\n    Require all denied\n</FilesMatch>",
+            'nginx' => "location ~* (^|/)\\.(env|git)|composer\\.(json|lock)\$|\\.(sql|bak)\$ {\n    deny all;\n}",
+            'iis' => "<rule name=\"MuRu Guard: sensitive files\" stopProcessing=\"true\">\n  <match url=\"(^|/)(\\.env|\\.git.*|composer\\.(json|lock)|.*\\.sql|.*\\.bak)\$\" ignoreCase=\"true\" />\n  <action type=\"CustomResponse\" statusCode=\"403\" />\n</rule>",
         ];
 
         // 4. X-Content-Type-Options.
@@ -5391,6 +5423,8 @@ class MuruguardHelper
             'present' => $has('/X-Content-Type-Options/i'),
             'explanation' => 'Stops browsers from guessing ("sniffing") a file\'s type from its content instead of trusting the server\'s declared Content-Type -- closes off one way a maliciously-crafted upload can be tricked into executing as something other than what it was uploaded as.',
             'suggestion' => "<IfModule mod_headers.c>\n    Header always set X-Content-Type-Options \"nosniff\"\n</IfModule>",
+            'nginx' => "add_header X-Content-Type-Options \"nosniff\" always;",
+            'iis' => "<add name=\"X-Content-Type-Options\" value=\"nosniff\" />",
         ];
 
         // 5. Permissions-Policy.
@@ -5402,6 +5436,8 @@ class MuruguardHelper
             'present' => $has('/Permissions-Policy/i'),
             'explanation' => 'Disables browser features (camera, microphone, geolocation, payment, ...) this site has no legitimate reason to use, so an injected script can\'t invoke them even if one ever makes it onto the page.',
             'suggestion' => "<IfModule mod_headers.c>\n    Header always set Permissions-Policy \"geolocation=(), microphone=(), camera=(), payment=()\"\n</IfModule>",
+            'nginx' => "add_header Permissions-Policy \"geolocation=(), microphone=(), camera=(), payment=()\" always;",
+            'iis' => "<add name=\"Permissions-Policy\" value=\"geolocation=(), microphone=(), camera=(), payment=()\" />",
         ];
 
         // 6. HSTS -- only actually meaningful (and safe to suggest) once
@@ -5418,6 +5454,8 @@ class MuruguardHelper
                 ? 'Tells browsers to always use HTTPS for this domain from now on, even if a user types or clicks a plain http:// link -- closes the window an attacker gets from a single unencrypted request.'
                 : 'Not applicable yet -- this site isn\'t currently being served over HTTPS. Set up SSL first; adding this header before then would have no effect.',
             'suggestion' => "<IfModule mod_headers.c>\n    Header always set Strict-Transport-Security \"max-age=31536000; includeSubDomains\" env=HTTPS\n</IfModule>",
+            'nginx' => "add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;",
+            'iis' => "<add name=\"Strict-Transport-Security\" value=\"max-age=31536000; includeSubDomains\" />",
         ];
 
         // 7. CSP -- deliberately advisory-only with a strong caveat: a
@@ -5433,6 +5471,8 @@ class MuruguardHelper
             'present' => $has('/Content-Security-Policy/i'),
             'explanation' => 'Restricts which sources scripts/styles/etc. can load from, meaningfully raising the bar against injected/XSS content actually executing. Test thoroughly before enabling on a live site -- an overly strict policy can silently break legitimate extension or template functionality, and \'unsafe-inline\'/\'unsafe-eval\' (often required for older Joomla extensions to keep working) meaningfully weakens the protection this header is meant to provide.',
             'suggestion' => "<IfModule mod_headers.c>\n    Header always set Content-Security-Policy \"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';\"\n</IfModule>",
+            'nginx' => "add_header Content-Security-Policy \"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';\" always;",
+            'iis' => "<add name=\"Content-Security-Policy\" value=\"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';\" />",
         ];
 
         return ['exists' => $exists, 'path' => $path, 'checks' => $checks];
