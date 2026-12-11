@@ -105,6 +105,13 @@ abstract class plgSystemMuruguardshieldBase extends CMSPlugin
      */
     public function onAfterInitialise()
     {
+        // The unblock-me request of a blocked site owner must reach onAjaxMuruguardshield, so only that exact request
+        // shape (expected keys only, short values, see MuruguardUnblock::isUnblockRequest()) skips the checks below.
+        try {
+            if ($this->isUnblockRequest()) return;
+        } catch (\Throwable $e) {
+            $this->noteFailure('isUnblockRequest', $e);
+        }
         $started = microtime(true);
         try {
             $this->checkBasicAuthGate();
@@ -645,7 +652,9 @@ abstract class plgSystemMuruguardshieldBase extends CMSPlugin
 
         if ($this->runSppbGuard($params, $ip, $uri, $userAgent)) return;
 
-        $match = \MuruguardHelper::scanRequestForAttack($get, $post, $uri, $userAgent);
+        // A JSON body (API and AJAX calls) is read once, capped, and checked like form fields. The backend admin
+        // re-check below drops POST data, the JSON body with it, so admins keep the same exemption as for forms.
+        $match = \MuruguardHelper::scanRequestForAttack($get, $params->get('shield_inspect_json', 1) ? \MuruguardHelper::withJsonBody($post) : $post, $uri, $userAgent);
         if ($match === null) return;
 
         // Bad-user-agent matches are gated behind their own dedicated
@@ -855,10 +864,153 @@ abstract class plgSystemMuruguardshieldBase extends CMSPlugin
     /** Plain-text 403 and an immediate, unconditional stop -- deliberately not the site's own error template, which could itself trigger more application code to run. */
     private function rejectRequest(): void
     {
-        http_response_code(403);
-        header('Content-Type: text/plain; charset=utf-8');
-        echo "Forbidden\n";
+        $this->sendBlockedPage();
         Factory::getApplication()->close();
+    }
+
+    /** A Shield string, with an English fallback when the language file is not loaded. */
+    private function shieldText(string $key, string $fallback): string
+    {
+        try {
+            $this->loadLanguage();
+            $t = Text::_($key);
+            return $t !== $key ? $t : $fallback;
+        } catch (\Throwable $e) {
+            return $fallback;
+        }
+    }
+
+    /** Site root path for a form action, such as "/" or "/joomla/". */
+    private static function rootPath(): string
+    {
+        return rtrim(\Joomla\CMS\Uri\Uri::root(true), '/') . '/index.php';
+    }
+
+    /**
+     * The 403 page. It shows the visitor's IP and the reference of the Protection Log row, so a wrongly blocked
+     * visitor can tell the owner, and (when the unblock link is on) a short "I'm the site owner" form. A request that
+     * does not ask for HTML gets the same facts as plain text. No assets, no session, nothing loaded from elsewhere.
+     */
+    private function sendBlockedPage(): void
+    {
+        $ip = '';
+        $ref = '';
+        $unblock = false;
+        try {
+            if (class_exists('MuruguardHelper', false)) {
+                $ref = (string) (\MuruguardHelper::$lastBlockRef ?? '');
+                $params = ComponentHelper::getParams('com_muruguard');
+                $ip = \MuruguardHelper::resolveClientIp(Factory::getApplication()->input->server, (string) $params->get('shield_trusted_proxy_header', ''));
+                $unblock = (bool) $params->get('shield_unblock_link', 1) && is_file(JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/unblock.php');
+            }
+        } catch (\Throwable $e) {
+        }
+        $e = static function (string $s): string { return htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); };
+        http_response_code(403);
+        header('Cache-Control: no-store');
+        $accept = strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? ''));
+        if (strpos($accept, 'text/html') === false) {
+            header('Content-Type: text/plain; charset=utf-8');
+            echo "Forbidden\n" . ($ip !== '' ? "IP: {$ip}\n" : '') . ($ref !== '' ? "Reference: {$ref}\n" : '');
+            return;
+        }
+        header('Content-Type: text/html; charset=utf-8');
+        $title = $this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_BLOCKED_TITLE', 'Access blocked');
+        $intro = $this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_BLOCKED_INTRO', 'This request was blocked by the site\'s security protection. If you think this is a mistake, send the site owner the details below.');
+        $html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
+            . '<title>' . $e($title) . '</title><style>body{font-family:system-ui,sans-serif;background:#f5f5f5;color:#222;margin:0;padding:40px 16px}'
+            . 'main{max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:28px;box-shadow:0 1px 3px rgba(0,0,0,.1)}'
+            . 'h1{font-size:20px;margin:0 0 10px}dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:18px 0}dt{color:#666}dd{margin:0;font-family:monospace}'
+            . 'details{margin-top:20px;border-top:1px solid #eee;padding-top:14px}input{padding:8px;width:100%;box-sizing:border-box;margin:8px 0}button{padding:8px 14px}</style></head><body><main>'
+            . '<h1>' . $e($title) . '</h1><p>' . $e($intro) . '</p><dl>'
+            . ($ip !== '' ? '<dt>' . $e($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_BLOCKED_IP', 'Your IP')) . '</dt><dd>' . $e($ip) . '</dd>' : '')
+            . ($ref !== '' ? '<dt>' . $e($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_BLOCKED_REF', 'Reference')) . '</dt><dd>' . $e($ref) . '</dd>' : '')
+            . '<dt>' . $e($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_BLOCKED_TIME', 'Time (UTC)')) . '</dt><dd>' . $e(gmdate('Y-m-d H:i:s')) . '</dd></dl>';
+        if ($unblock) {
+            $html .= '<details><summary>' . $e($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_UNBLOCK_OWNER', 'I\'m the site owner')) . '</summary>'
+                . '<form method="post" action="' . $e(self::rootPath()) . '">'
+                . '<p>' . $e($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_UNBLOCK_HELP', 'Enter the e-mail address of your Super User account. If it matches, you get a link that lets this IP in for 24 hours.')) . '</p>'
+                . '<input type="hidden" name="option" value="com_ajax"><input type="hidden" name="group" value="system"><input type="hidden" name="plugin" value="muruguardshield">'
+                . '<input type="hidden" name="format" value="raw"><input type="hidden" name="muru_unblock" value="request">'
+                . '<input type="email" name="email" required maxlength="254" autocomplete="email" aria-label="E-mail">'
+                . '<button type="submit">' . $e($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_UNBLOCK_SEND', 'Send me a link')) . '</button></form></details>';
+        }
+        echo $html . '</main></body></html>';
+    }
+
+    /** Whether this request is exactly an unblock-me request (and the feature is on). Cheap for every other request. */
+    protected function isUnblockRequest(): bool
+    {
+        if (!isset($_GET['muru_unblock']) && !isset($_POST['muru_unblock'])) return false;
+        if (!$this->loadShieldHelper()) return false;
+        if (!ComponentHelper::getParams('com_muruguard')->get('shield_unblock_link', 1)) return false;
+        $path = JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/unblock.php';
+        if (!is_file($path)) return false;
+        require_once $path;
+        return \MuruguardUnblock::isUnblockRequest(is_array($_GET) ? $_GET : [], is_array($_POST) ? $_POST : []);
+    }
+
+    /**
+     * The unblock-me steps (see helpers/unblock.php): "request" mails a link to a Super User's address, the link
+     * opens a confirm page (GET only shows it), and the confirm button (POST) lets the asking IP in for 24 hours.
+     * Every outcome of "request" shows the same reply.
+     */
+    protected function handleUnblock(): void
+    {
+        $app = Factory::getApplication();
+        $params = ComponentHelper::getParams('com_muruguard');
+        $e = static function (string $s): string { return htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); };
+        $page = static function (string $title, string $body) use ($e): void {
+            http_response_code(200);
+            header('Content-Type: text/html; charset=utf-8');
+            header('Cache-Control: no-store');
+            header('X-Robots-Tag: noindex');
+            echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . $e($title) . '</title>'
+                . '<style>body{font-family:system-ui,sans-serif;background:#f5f5f5;color:#222;margin:0;padding:40px 16px}main{max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:28px;box-shadow:0 1px 3px rgba(0,0,0,.1)}h1{font-size:20px;margin:0 0 10px}button{padding:8px 14px}</style>'
+                . '</head><body><main><h1>' . $e($title) . '</h1>' . $body . '</main></body></html>';
+        };
+        $badTitle = $this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_UNBLOCK_BAD_TITLE', 'Link not valid');
+        $badBody = '<p>' . $e($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_UNBLOCK_BAD', 'This link was already used or has expired. Ask for a new one from the blocked page.')) . '</p>';
+        try {
+            $step = (string) ($_POST['muru_unblock'] ?? $_GET['muru_unblock'] ?? '');
+            $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+            if ($step === 'request') {
+                if ($method === 'POST') {
+                    $ip = \MuruguardHelper::resolveClientIp($app->input->server, (string) $params->get('shield_trusted_proxy_header', ''));
+                    \MuruguardUnblock::request((string) ($_POST['email'] ?? ''), $ip);
+                }
+                $page($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_UNBLOCK_SENT_TITLE', 'Check your e-mail'),
+                    '<p>' . $e($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_UNBLOCK_SENT', 'If that address belongs to a Super User of this site, a link is on its way. It works once, for 30 minutes.')) . '</p>');
+            } else {
+                $token = (string) ($_POST['t'] ?? $_GET['t'] ?? '');
+                if ($method === 'POST') {
+                    $ip = \MuruguardUnblock::confirm($token);
+                    if ($ip !== null) {
+                        $root = \Joomla\CMS\Uri\Uri::root();
+                        $page($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_UNBLOCK_DONE_TITLE', 'You are let in'),
+                            '<p>' . $e(sprintf($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_UNBLOCK_DONE', 'IP %s can use the site for the next 24 hours. Review what blocked it in MuRu Guard\'s Protection Log.'), $ip)) . '</p><p><a href="' . $e($root) . '">' . $e($root) . '</a></p>');
+                    } else {
+                        $page($badTitle, $badBody);
+                    }
+                } else {
+                    $entry = \MuruguardUnblock::peek($token);
+                    if ($entry === null) {
+                        $page($badTitle, $badBody);
+                    } else {
+                        $page($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_UNBLOCK_CONFIRM_TITLE', 'Let this IP in?'),
+                            '<p>' . $e(sprintf($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_UNBLOCK_CONFIRM', 'IP %s will be let in for 24 hours.'), (string) ($entry['ip'] ?? ''))) . '</p>'
+                            . '<form method="post" action="' . $e(self::rootPath()) . '">'
+                            . '<input type="hidden" name="option" value="com_ajax"><input type="hidden" name="group" value="system"><input type="hidden" name="plugin" value="muruguardshield">'
+                            . '<input type="hidden" name="format" value="raw"><input type="hidden" name="muru_unblock" value="confirm"><input type="hidden" name="t" value="' . $e($token) . '">'
+                            . '<button type="submit">' . $e($this->shieldText('PLG_SYSTEM_MURUGUARDSHIELD_UNBLOCK_CONFIRM_BTN', 'Let me in')) . '</button></form>');
+                    }
+                }
+            }
+        } catch (\Throwable $ex) {
+            $this->noteFailure('handleUnblock', $ex);
+            $page('Error', '<p>Something went wrong. Try again later.</p>');
+        }
+        $app->close();
     }
 }
 
@@ -877,6 +1029,10 @@ if (defined('JVERSION') && version_compare(JVERSION, '4.0', '>=')) {
         #[\Joomla\CMS\Plugin\Attribute\AllowUnauthorizedAdministratorAccess]
         public function onAjaxMuruguardshield(\Joomla\Event\EventInterface $event)
         {
+            if ($this->isUnblockRequest()) {
+                $this->handleUnblock(); // ends the request
+                return;
+            }
             $this->runWebcronBridge();
         }
     }
@@ -886,6 +1042,10 @@ if (defined('JVERSION') && version_compare(JVERSION, '4.0', '>=')) {
         /** Scheduled-scan bridge on Joomla 3, which calls event handlers without arguments. */
         public function onAjaxMuruguardshield()
         {
+            if ($this->isUnblockRequest()) {
+                $this->handleUnblock(); // ends the request
+                return;
+            }
             $this->runWebcronBridge();
         }
     }

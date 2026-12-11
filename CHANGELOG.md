@@ -19,6 +19,9 @@ A feature release for every supported Joomla version (3.10 to 6): every extensio
 * **Accounts in no user group.** The database scan lists active accounts that belong to no user group, which Joomla never creates itself, and the selected ones can be blocked and logged out in one click. The accounts are kept.
 * **Install guard.** Every extension install or update, from the Extensions screen, the Update screen or the command line, is scanned before any file is copied, including the parts inside a package. A package with known malware is stopped, the site keeps the version it had, the alert address gets an e-mail, and the Dashboard lists it with the files that matched.
 * **Install anyway and Report as false alarm.** A Super User can let one stopped package through once, by its exact fingerprint. Report as false alarm opens the store's support page with the fingerprint to paste.
+* **JSON request bodies checked.** The Shield also reads the JSON body of API and AJAX requests (up to 256 KB) and checks it with the same attack patterns as form fields; it can be switched off in Options, Site Protection.
+* **Reference on the blocked page.** A blocked visitor now sees a short page with their IP, the time and a reference that matches the row in the Protection Log, so a wrongly blocked visitor can tell the site owner exactly what happened.
+* **Unblock link by e-mail.** A site owner blocked by the Shield can enter the e-mail address of their Super User account on the blocked page and get a one-time link (valid 30 minutes) that lets their IP in for 24 hours. Requests are limited, and the reply is the same for any address.
 * **Known flaws in your Joomla version.** The Vulnerable Extensions list and the banner above the Dashboard now include published flaws of the Joomla version the site runs, with the version that fixes them and a link to Joomla Update.
 
 ### Changed

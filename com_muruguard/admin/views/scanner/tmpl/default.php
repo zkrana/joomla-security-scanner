@@ -2143,7 +2143,10 @@ if (!empty($guardHeld)):
                                         <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-xs font-bold">🚫 <?= Text::_('COM_MURUGUARD_IPLIST_MODE_BLOCK') ?></span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="px-4 py-2.5 text-xs text-gray-500"><?= htmlspecialchars($entry['note'] ?? '') ?></td>
+                                <td class="px-4 py-2.5 text-xs text-gray-500"><?= htmlspecialchars($entry['note'] ?? '') ?>
+                                    <?php if ((int) ($entry['expiresAt'] ?? 0) > 0): ?>
+                                        <span class="block text-gray-400"><?= Text::sprintf(\MuruguardHelper::isIpListEntryExpired($entry) ? 'COM_MURUGUARD_IPLIST_EXPIRED' : 'COM_MURUGUARD_IPLIST_EXPIRES', date('Y-m-d H:i', (int) $entry['expiresAt'])) ?></span>
+                                    <?php endif; ?></td>
                                 <td class="px-4 py-2.5 text-xs text-gray-400"><?= isset($entry['addedAt']) ? date('Y-m-d H:i', (int) $entry['addedAt']) : '' ?></td>
                                 <td class="px-4 py-2.5">
                                     <?php if ($this->canAdmin): ?>
@@ -2381,6 +2384,9 @@ if (!empty($guardHeld)):
                                 <td class="px-3 py-2">
                                     <?php if (!empty($e['blocked'])): ?>
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-red-600 text-white">🚫 <?= Text::_('COM_MURUGUARD_PROTECTION_LOG_BLOCKED') ?></span>
+                                        <?php if ((string) ($e['ref'] ?? '') !== ''): ?>
+                                            <code class="block mt-1 text-[11px] text-gray-500" title="<?= Text::_('COM_MURUGUARD_PROTECTION_LOG_REF_TITLE') ?>"><?= htmlspecialchars((string) $e['ref']) ?></code>
+                                        <?php endif; ?>
                                     <?php else: ?>
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-gray-100 text-gray-600"><?= Text::_('COM_MURUGUARD_PROTECTION_LOG_LOGGED_ONLY') ?></span>
                                     <?php endif; ?>
@@ -2416,6 +2422,9 @@ if (!empty($guardHeld)):
                                 <td class="px-3 py-2">
                                     <?php if (!empty($e['blocked'])): ?>
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-red-600 text-white">🚫 <?= Text::_('COM_MURUGUARD_PROTECTION_LOG_BLOCKED') ?></span>
+                                        <?php if ((string) ($e['ref'] ?? '') !== ''): ?>
+                                            <code class="block mt-1 text-[11px] text-gray-500" title="<?= Text::_('COM_MURUGUARD_PROTECTION_LOG_REF_TITLE') ?>"><?= htmlspecialchars((string) $e['ref']) ?></code>
+                                        <?php endif; ?>
                                     <?php else: ?>
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-gray-100 text-gray-600"><?= Text::_('COM_MURUGUARD_PROTECTION_LOG_LOGGED_ONLY') ?></span>
                                     <?php endif; ?>

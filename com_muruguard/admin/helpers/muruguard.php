@@ -1084,6 +1084,84 @@ class MuruguardHelper
         return $key;
     }
 
+    /** The most of a JSON request body that is ever read; a larger body is left alone (never blocked for its size). */
+    public const JSON_BODY_MAX_BYTES = 262144;
+
+    /** At most this many keys and values are taken from one JSON body. */
+    private const JSON_BODY_MAX_ITEMS = 5000;
+
+    /** @var array<int,string>|null */
+    private static $jsonBodyCache = null;
+
+    /**
+     * Every key and every scalar value of a JSON document, at any depth, as strings, so the request signatures can
+     * read them like form fields. [] when the body is empty, too large or not JSON. Pure.
+     *
+     * @return array<int,string>
+     */
+    public static function flattenJsonBody(string $raw, int $max = self::JSON_BODY_MAX_BYTES): array
+    {
+        if ($raw === '' || strlen($raw) > $max) return [];
+        $data = json_decode($raw, true, 64);
+        if ($data === null && json_last_error() !== JSON_ERROR_NONE) return [];
+        if (!is_array($data)) return is_scalar($data) ? [(string) $data] : [];
+        $out = [];
+        $walk = function ($node) use (&$walk, &$out): void {
+            foreach ($node as $k => $v) {
+                if (count($out) >= self::JSON_BODY_MAX_ITEMS) return;
+                if (is_string($k)) $out[] = $k;
+                if (is_array($v)) {
+                    $walk($v);
+                } elseif (is_scalar($v) && !is_bool($v)) {
+                    $out[] = (string) $v;
+                }
+            }
+        };
+        $walk($data);
+        return array_values(array_filter($out, static function ($s) { return $s !== ''; }));
+    }
+
+    /** Whether a request with this method and content type carries a JSON body worth reading. Pure. */
+    public static function isJsonBodyRequest(string $method, string $contentType): bool
+    {
+        if (!in_array(strtoupper($method), ['POST', 'PUT', 'PATCH'], true)) return false;
+        $type = strtolower(trim(explode(';', $contentType)[0]));
+        return $type === 'application/json' || $type === 'text/json' || (strpos($type, 'application/') === 0 && substr($type, -5) === '+json');
+    }
+
+    /**
+     * The current request's JSON body, flattened (see flattenJsonBody()), read once per request and capped. Never
+     * throws; any problem (not JSON, too large, unreadable) gives [].
+     *
+     * @return array<int,string>
+     */
+    public static function requestJsonBody(): array
+    {
+        if (self::$jsonBodyCache !== null) return self::$jsonBodyCache;
+        self::$jsonBodyCache = [];
+        try {
+            $type = (string) ($_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? '');
+            if (!self::isJsonBodyRequest((string) ($_SERVER['REQUEST_METHOD'] ?? ''), $type)) return [];
+            $declared = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+            if ($declared > self::JSON_BODY_MAX_BYTES) return [];
+            $fh = @fopen('php://input', 'rb');
+            if ($fh === false) return [];
+            $raw = (string) @fread($fh, self::JSON_BODY_MAX_BYTES + 1);
+            @fclose($fh);
+            self::$jsonBodyCache = self::flattenJsonBody($raw);
+        } catch (\Throwable $e) {
+            self::$jsonBodyCache = [];
+        }
+        return self::$jsonBodyCache;
+    }
+
+    /** The POST fields with the request's JSON body added, for the request signatures. */
+    public static function withJsonBody(array $post): array
+    {
+        $json = self::requestJsonBody();
+        return $json === [] ? $post : $post + ['muru_json_body' => $json];
+    }
+
     /**
      * Checks a LIVE incoming request against REQUEST_SIGNATURES. Called by
      * the companion plg_system_muruguardshield plugin on every page load
@@ -1477,9 +1555,23 @@ class MuruguardHelper
         return $entry;
     }
 
+    /** The reference of the last blocked request logged in this request, shown on the blocked page. */
+    public static $lastBlockRef = null;
+
+    /** A short reference for a blocked request: 8 characters, easy to read out, matched in the Protection Log. */
+    public static function newBlockRef(): string
+    {
+        return strtoupper(bin2hex(random_bytes(4)));
+    }
+
     /** Newest first, capped at 500 entries so the live file stays small and fast to read regardless of traffic volume -- anything evicted past that is preserved in the archive (see archiveAttackLogEntries()), never just dropped. */
     public static function recordAttackLogEntry(array $entry): void
     {
+        // A blocked request gets a reference the blocked page shows, so a wrongly blocked visitor can quote it.
+        if (!empty($entry['blocked']) && empty($entry['ref'])) {
+            try { $entry['ref'] = self::newBlockRef(); } catch (\Throwable $e) { }
+        }
+        if (!empty($entry['blocked']) && !empty($entry['ref'])) self::$lastBlockRef = (string) $entry['ref'];
         $entry = self::normalizeAttackLogEntry($entry);
         $path = self::attackLogFilePath();
         $fh = @fopen($path, 'c+');
@@ -1846,7 +1938,7 @@ class MuruguardHelper
      * ['ok' => false, 'error' => '...'] -- never throws, since this is
      * called directly from a controller action handling raw admin input.
      */
-    public static function addIpListEntry(string $ipOrCidr, string $mode, string $note): array
+    public static function addIpListEntry(string $ipOrCidr, string $mode, string $note, int $expiresAt = 0): array
     {
         $ipOrCidr = trim($ipOrCidr);
         $mode = $mode === 'allow' ? 'allow' : 'block';
@@ -1864,6 +1956,10 @@ class MuruguardHelper
             return ['ok' => false, 'error' => 'Not a valid IP address or CIDR range.'];
         }
 
+        if ($expiresAt !== 0 && $expiresAt <= time()) {
+            return ['ok' => false, 'error' => 'Expiry must be in the future.'];
+        }
+
         $entry = [
             'id'      => bin2hex(random_bytes(8)),
             'value'   => $ipOrCidr,
@@ -1871,6 +1967,7 @@ class MuruguardHelper
             'note'    => mb_substr(trim($note), 0, 200),
             'addedAt' => time(),
         ];
+        if ($expiresAt !== 0) $entry['expiresAt'] = $expiresAt;
 
         $path = self::ipListFilePath();
         $fh = @fopen($path, 'c+');
@@ -2044,11 +2141,20 @@ class MuruguardHelper
      * an allowlist entry is always a deliberate, specific admin action,
      * so it should never be silently overridden by a broader block rule.
      */
+    /** Whether an IP list entry has run out. An entry without expiresAt (or 0) never does. Pure. */
+    public static function isIpListEntryExpired(array $entry, ?int $now = null): bool
+    {
+        $expiresAt = (int) ($entry['expiresAt'] ?? 0);
+        if ($expiresAt === 0) return false;
+        return $expiresAt <= ($now ?? time());
+    }
+
     public static function checkIpList(string $ip): ?string
     {
         if ($ip === '') return null;
         $blocked = false;
         foreach (self::getIpList() as $entry) {
+            if (!is_array($entry) || self::isIpListEntryExpired($entry)) continue;
             $value = (string) ($entry['value'] ?? '');
             $mode  = (string) ($entry['mode'] ?? '');
             $matches = $value === $ip || (strpos($value, '/') !== false && self::ipMatchesCidr($ip, $value));

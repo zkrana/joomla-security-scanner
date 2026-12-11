@@ -171,6 +171,26 @@
             showon="shield_trusted_proxy_header!:"
         />
         <field
+            name="shield_inspect_json"
+            type="radio"
+            default="1"
+            label="COM_MURUGUARD_CONFIG_SHIELD_INSPECT_JSON_LABEL"
+            description="COM_MURUGUARD_CONFIG_SHIELD_INSPECT_JSON_DESC"
+        >
+            <option value="0">JNO</option>
+            <option value="1">JYES</option>
+        </field>
+        <field
+            name="shield_unblock_link"
+            type="radio"
+            default="1"
+            label="COM_MURUGUARD_CONFIG_SHIELD_UNBLOCK_LINK_LABEL"
+            description="COM_MURUGUARD_CONFIG_SHIELD_UNBLOCK_LINK_DESC"
+        >
+            <option value="0">JNO</option>
+            <option value="1">JYES</option>
+        </field>
+        <field
             name="install_guard"
             type="radio"
             default="1"
