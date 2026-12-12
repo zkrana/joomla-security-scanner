@@ -1420,6 +1420,44 @@ if (!empty($guardHeld)):
 </div>
 <?php endif; ?>
 
+<?php if ($this->shieldEnabled && $this->shieldLogOnly): ?>
+<div id="shield-log-only" class="anim-in rounded-xl border-l-4 p-4 mb-5 shadow-sm" style="background:#fffbeb; border-color:#d97706; color:#92400e">
+    <p class="font-bold text-sm mb-1">⚠️ <?= Text::_('COM_MURUGUARD_SHIELD_LOG_ONLY_TITLE') ?></p>
+    <p class="text-xs"><?= Text::_('COM_MURUGUARD_SHIELD_LOG_ONLY_TEXT') ?></p>
+</div>
+<?php endif; ?>
+
+<?php if (!empty($this->recycleEntries)): ?>
+<details id="deleted-files" class="anim-in rounded-xl border border-gray-200 bg-white p-4 mb-5 shadow-sm text-gray-800">
+    <summary class="font-bold text-sm cursor-pointer">🗂️ <?= Text::sprintf('COM_MURUGUARD_RECYCLE_TITLE', count($this->recycleEntries)) ?></summary>
+    <p class="text-xs text-gray-500 mt-2 mb-3"><?= Text::sprintf('COM_MURUGUARD_RECYCLE_INTRO', \MuruguardRecycleBin::RETENTION_DAYS) ?></p>
+    <?php foreach ($this->recycleEntries as $r): ?>
+        <?php $rid = \MuruguardRecycleBin::cleanId((string) ($r['id'] ?? '')); if ($rid === '') continue; ?>
+        <div class="rounded-lg border border-gray-100 p-3 mb-2">
+            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <code class="text-gray-700"><?= htmlspecialchars((string) ($r['path'] ?? '')) ?><?= ($r['type'] ?? '') === 'folder' ? '/' : '' ?></code>
+                <span class="text-xs text-gray-500"><?= date('Y-m-d H:i', (int) ($r['at'] ?? 0)) ?><?php if (($r['user'] ?? '') !== ''): ?> · <?= htmlspecialchars((string) $r['user']) ?><?php endif; ?> · <?= Text::sprintf('COM_MURUGUARD_RECYCLE_SIZE', (int) ($r['count'] ?? 0), number_format(((int) ($r['size'] ?? 0)) / 1024, 1)) ?></span>
+            </div>
+            <?php if (($r['kind'] ?? '') !== ''): ?><p class="text-xs text-gray-500 mt-1"><?= htmlspecialchars((string) $r['kind']) ?></p><?php endif; ?>
+            <?php if ($this->canDelete): ?>
+            <div class="flex flex-wrap items-center gap-2 mt-2">
+                <form method="post" action="index.php?option=com_muruguard&task=scanner.recyclerestore" class="inline"
+                      onsubmit="return confirm('<?= Text::_('COM_MURUGUARD_RECYCLE_RESTORE_CONFIRM', true) ?>');">
+                    <input type="hidden" name="id" value="<?= $rid ?>"><?= HTMLHelper::_('form.token') ?>
+                    <button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50"><?= Text::_('COM_MURUGUARD_RECYCLE_RESTORE') ?></button>
+                </form>
+                <form method="post" action="index.php?option=com_muruguard&task=scanner.recycleremove" class="inline"
+                      onsubmit="return confirm('<?= Text::_('COM_MURUGUARD_RECYCLE_REMOVE_CONFIRM', true) ?>');">
+                    <input type="hidden" name="id" value="<?= $rid ?>"><?= HTMLHelper::_('form.token') ?>
+                    <button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-red-600 hover:bg-red-700 text-white"><?= Text::_('COM_MURUGUARD_RECYCLE_REMOVE') ?></button>
+                </form>
+            </div>
+            <?php endif; ?>
+        </div>
+    <?php endforeach; ?>
+</details>
+<?php endif; ?>
+
 <!-- ── Loading overlay (re-parented to <body> at runtime, see script) ── -->
 <div id="muruguard-overlay">
     <div class="muruguard-overlay-card">
@@ -3045,6 +3083,16 @@ function muru_render_file_row(array $f, bool $showCleanPreview = false, bool $sh
     <?php
 }
 ?>
+
+<?php if ($this->scanned): ?>
+<!-- What this scan covered: the Free core engine. Pro's extended engine checks more; a clean core scan is not a guarantee. -->
+<div id="core-scan-note" class="rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 mb-5 text-xs text-gray-700">
+    <p class="font-semibold text-gray-900 mb-1">🔎 <?= Text::_('COM_MURUGUARD_CORE_SCAN_NOTE_TITLE') ?></p>
+    <p><?= Text::_('COM_MURUGUARD_CORE_SCAN_NOTE_TEXT') ?>
+        <a href="<?= htmlspecialchars(MuruguardHelper::PRODUCT_PAGE_URL . '#editions') ?>" target="_blank" rel="noopener" class="font-semibold text-indigo-700 hover:text-indigo-900"><?= Text::_('COM_MURUGUARD_CORE_SCAN_NOTE_LINK') ?> →</a>
+    </p>
+</div>
+<?php endif; ?>
 
 <!-- ── 1. Files ──────────────────────────────────────────────── -->
 <?php muru_section_open('sec-files', '📁', Text::_('COM_MURUGUARD_SECTION_SUSPICIOUS_FILES_FOLDERS'), $deletableCount); ?>

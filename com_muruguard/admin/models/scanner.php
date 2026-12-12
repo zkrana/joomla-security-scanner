@@ -15,6 +15,7 @@ require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/compat.php
 require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/muruguard.php';
 require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/insights.php';
 require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/extensions.php';
+require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/recyclebin.php';
 
 /**
  * Internal control-flow signal only -- thrown from inside scanFilesystem()'s
@@ -1742,6 +1743,8 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
                     return; // Joomla's own installer extraction folder — transient, not user-uploadable
                 }
                 if (!$isDir && preg_match($selfBackupPattern, basename($path))) return;
+                // MuRu Guard's own copies of deleted files (they hold the deleted code by design).
+                if (strpos(str_replace('\\', '/', $path), '/com_muruguard/helpers/data/recycle/') !== false) return;
                 if (isset($this->seenAbs[$path])) return;
 
                 $basename = basename($path);
@@ -2602,6 +2605,12 @@ class MuruguardModelScanner extends MuruguardCompatDatabaseModel
 
             if (MuruguardHelper::isProtectedEntryPath($relPath, $sig, $abs, $registeredTemplates)) {
                 $flash[] = Text::sprintf('COM_MURUGUARD_FLASH_SKIPPED_REQUIRED_ENTRY', $relPath);
+                continue;
+            }
+
+            // A copy is saved first (Deleted files, kept 30 days); no copy, no delete.
+            if ((is_dir($abs) || is_file($abs)) && \MuruguardRecycleBin::save($abs, $relPath, mb_substr((string) (((array) ($this->fileFindings[$relPath]['reasons'] ?? [$this->fileFindings[$relPath]['reason'] ?? '']))[0] ?? ''), 0, 200)) === null) {
+                $flash[] = Text::sprintf('COM_MURUGUARD_FLASH_SKIPPED_NO_COPY', $relPath);
                 continue;
             }
 

@@ -1565,8 +1565,18 @@ class MuruguardHelper
     }
 
     /** Newest first, capped at 500 entries so the live file stays small and fast to read regardless of traffic volume -- anything evicted past that is preserved in the archive (see archiveAttackLogEntries()), never just dropped. */
+    /**
+     * Set by the Shield plugin for the length of its request checks when Log-only mode is on (Options, Protection):
+     * a match is then recorded as "not blocked" and the request goes on.
+     */
+    public static $shieldLogOnly = false;
+
     public static function recordAttackLogEntry(array $entry): void
     {
+        if (self::$shieldLogOnly && !empty($entry['blocked'])) {
+            $entry['blocked'] = false;
+            $entry['why'] = trim((string) ($entry['why'] ?? '') . ' (Log-only mode: recorded, not blocked.)');
+        }
         // A blocked request gets a reference the blocked page shows, so a wrongly blocked visitor can quote it.
         if (!empty($entry['blocked']) && empty($entry['ref'])) {
             try { $entry['ref'] = self::newBlockRef(); } catch (\Throwable $e) { }
@@ -2282,6 +2292,20 @@ class MuruguardHelper
         return is_array($d) && isset($d['coreFixes']) && is_array($d['coreFixes']) ? $d['coreFixes'] : [];
     }
 
+    /**
+     * Offline mode (Options, Component): when on, MuRu Guard makes no outbound connection at all -- no vulnerability
+     * feed, no GeoIP download, no PHP or Joomla news, no newsletter, no AI, no detection sharing. Scanning, cleanup and
+     * the Shield keep working from what is already on the server.
+     */
+    public static function isOffline(): bool
+    {
+        try {
+            return (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_muruguard')->get('offline_mode', 0) === 1;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     /** Canonical (non-www) store API host: www redirects, and PHP's stream wrapper turns a redirected POST into a broken GET. */
     private const DASHBOARD_API_BASE = 'https://store.lyzerslab.com/api';
 
@@ -2291,6 +2315,7 @@ class MuruguardHelper
      */
     public static function callDashboardApi(string $path, array $payload, int $maxResponseBytes = 65536, int $timeoutSeconds = 30): array
     {
+        if (self::isOffline()) return ['ok' => false, 'error' => 'offline', 'data' => null];
         $body = json_encode($payload);
         if ($body === false) return ['ok' => false, 'error' => 'encode_failed', 'data' => null];
 
@@ -2328,6 +2353,7 @@ class MuruguardHelper
     /** Isolated for testability -- swap/mock this in tests rather than the caching wrapper above. */
     protected static function fetchVulnerabilityFeedFromApi(): ?array
     {
+        if (self::isOffline()) return null; // the cached feed is used instead
         try {
             $context = stream_context_create(['http' => ['timeout' => 5, 'ignore_errors' => true]]);
             $response = @file_get_contents(self::VULN_FEED_URL, false, $context);
@@ -2530,6 +2556,7 @@ class MuruguardHelper
      */
     public static function submitNewsletterOptIn(string $name, string $email): bool
     {
+        if (self::isOffline()) return false;
         $email = trim($email);
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) return false;
 
@@ -2575,6 +2602,9 @@ class MuruguardHelper
      */
     public static function askAi(string $provider, string $apiKey, string $model, string $prompt): array
     {
+        if (self::isOffline()) {
+            return ['ok' => false, 'error' => 'Offline mode is on (Options): MuRu Guard makes no outbound connections, so Ask AI is off.'];
+        }
         $apiKey = trim($apiKey);
         $model  = trim($model);
         if ($apiKey === '' || $model === '') {

@@ -326,6 +326,49 @@ public function scan()
     }
 
     /**
+     * Deleted files: puts a saved copy back at its original path (never over a file that exists again).
+     */
+    public function recyclerestore()
+    {
+        Session::checkToken() or jexit(Text::_('JINVALID_TOKEN'));
+        \MuruguardHelper::requireDeleteAccess();
+        require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/recyclebin.php';
+
+        $app = Factory::getApplication();
+        $id  = \MuruguardRecycleBin::cleanId((string) $app->input->getString('id', ''));
+        $result = \MuruguardRecycleBin::restore($id, (string) realpath(JPATH_ROOT));
+
+        if ($result['error'] !== null) {
+            $app->enqueueMessage(Text::_('COM_MURUGUARD_RECYCLE_RESTORE_NOT_FOUND'), 'error');
+        } elseif ($result['ok']) {
+            $app->enqueueMessage(Text::sprintf('COM_MURUGUARD_RECYCLE_RESTORED', (int) $result['restored']), 'message');
+        } else {
+            $app->enqueueMessage(Text::sprintf('COM_MURUGUARD_RECYCLE_RESTORE_PARTIAL', (int) $result['restored'], htmlspecialchars(implode(', ', array_slice($result['skipped'], 0, 10)))), 'warning');
+        }
+
+        // The restored file is on disk again: the next scan must see it.
+        $session = MuruguardCompat::getSession();
+        $session->set('muruguard.filefindings', null);
+        $session->set('muruguard.filefindings_time', 0);
+        $this->setRedirect('index.php?option=com_muruguard#deleted-files');
+    }
+
+    /**
+     * Deleted files: removes a saved copy for good.
+     */
+    public function recycleremove()
+    {
+        Session::checkToken() or jexit(Text::_('JINVALID_TOKEN'));
+        \MuruguardHelper::requireDeleteAccess();
+        require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/recyclebin.php';
+
+        $app = Factory::getApplication();
+        \MuruguardRecycleBin::remove((string) $app->input->getString('id', ''));
+        $app->enqueueMessage(Text::_('COM_MURUGUARD_RECYCLE_REMOVED'), 'message');
+        $this->setRedirect('index.php?option=com_muruguard#deleted-files');
+    }
+
+    /**
      * Surgically clean selected flagged files instead of deleting them --
      * for a legitimate core/template file (index.php, administrator's own
      * index.php, a template's root index.php, a core library file, ...)

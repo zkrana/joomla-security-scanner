@@ -10,7 +10,7 @@ Each release on GitHub pulls its description directly from this file — see `sc
 
 ## [4.5.0] - 2026-12-11
 
-A feature release for every supported Joomla version (3.10 to 6): every extension package is scanned before it is installed, and the scan finds more of what attacks leave behind. Update together with the Shield plugin 1.8.0 (the package installs both). Nothing is deleted.
+A feature release for every supported Joomla version (3.10 to 6): every extension package is scanned before it is installed, and the scan finds more of what attacks leave behind. Update together with the Shield plugin 1.8.0 (the package installs both). Nothing is deleted without a copy kept first.
 
 ### Added
 
@@ -29,6 +29,10 @@ A feature release for every supported Joomla version (3.10 to 6): every extensio
 * **Fixes for old Joomla 3 and 4.** When the store publishes a fix for a known flaw in a core file of the Joomla version the site runs, the Dashboard offers it; it is applied only to a file that is exactly as Joomla shipped it, a copy of the original is kept first, and the advice to move to Joomla 5 or 6 stays.
 * **Share what scans find.** Off by default: when switched on, the Dashboard lists the flagged files you may share (fingerprint, size, type and matched rule), you pick every row, and a file itself is sent only when you tick it. Nothing identifies the site, and configuration files, files with passwords or keys, caches, logs and uploads that are not code are never offered.
 * **Known flaws in your Joomla version.** The Vulnerable Extensions list and the banner above the Dashboard now include published flaws of the Joomla version the site runs, with the version that fixes them and a link to Joomla Update.
+* **Deleted files, kept 30 days.** Before a flagged file or folder is deleted from the scan results, MuRu Guard saves a copy of it, and the Dashboard lists the copies under Deleted files with Restore and Delete forever. A copy cannot run and cannot be opened from the web. Restore puts the file back at its old path and never overwrites a file that is there again. When no copy can be saved (more than 25 MB, or the data folder is not writable) the file is not deleted. Works offline, with no account.
+* **Offline mode.** Off by default. In Options, one switch stops every outbound connection MuRu Guard makes: the vulnerability feed, the GeoIP download, the PHP release check, Joomla security news, the newsletter, Ask AI and detection sharing. Scanning, cleanup and the Shield keep working with what is already saved on the server.
+* **Log only (do not block).** Off by default. In Options, Protection, Protection Mode can check and record every request without blocking any, so an older or busy site can be watched for a few days before blocking starts. A warning on the Dashboard shows while it is on.
+* **What the scan covered.** After a scan, a short note says that this was the Free core scan, that a clean result is not a guarantee, and what MuRu Guard Pro's extended scan engine checks as well.
 
 ### Changed
 

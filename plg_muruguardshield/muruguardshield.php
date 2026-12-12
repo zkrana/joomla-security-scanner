@@ -57,6 +57,9 @@ use Joomla\CMS\Language\Text;
  */
 abstract class plgSystemMuruguardshieldBase extends CMSPlugin
 {
+    /** True while runShieldCheck() runs in Log-only mode (Options, Protection): matches are recorded, nothing is blocked. */
+    private $logOnly = false;
+
     /**
      * True when $app is the administrator application. Same two-method
      * probe as MuruguardCompat::isAdminClient(), duplicated here (rather
@@ -124,6 +127,12 @@ abstract class plgSystemMuruguardshieldBase extends CMSPlugin
         } catch (\Throwable $e) {
             $this->noteFailure('runShieldCheck', $e);
             // Fail open -- see class docblock.
+        } finally {
+            // Log-only mode covers the request checks above, never anything logged later in this request.
+            $this->logOnly = false;
+            if (class_exists('MuruguardHelper', false) && property_exists('MuruguardHelper', 'shieldLogOnly')) {
+                \MuruguardHelper::$shieldLogOnly = false;
+            }
         }
         try {
             $this->checkAdminLockdownGate();
@@ -531,6 +540,11 @@ abstract class plgSystemMuruguardshieldBase extends CMSPlugin
         $params = ComponentHelper::getParams('com_muruguard');
         if (!$params->get('shield_enabled', 0)) return;
 
+        // Log-only mode (Options, Protection): every check below still runs and is recorded, nothing is blocked.
+        // Needs the component that knows about it; an older component keeps blocking as before.
+        $this->logOnly = (int) $params->get('shield_log_only', 0) === 1 && property_exists('MuruguardHelper', 'shieldLogOnly');
+        if ($this->logOnly) \MuruguardHelper::$shieldLogOnly = true;
+
         $app   = Factory::getApplication();
         $input = $app->input;
         $ip    = \MuruguardHelper::resolveClientIp($input->server, (string) $params->get('shield_trusted_proxy_header', ''));
@@ -858,6 +872,7 @@ abstract class plgSystemMuruguardshieldBase extends CMSPlugin
     /** Plain-text 403 and an immediate, unconditional stop -- deliberately not the site's own error template, which could itself trigger more application code to run. */
     private function rejectRequest(): void
     {
+        if ($this->logOnly) return; // recorded as "not blocked" by recordAttackLogEntry(); the request goes on
         $this->sendBlockedPage();
         Factory::getApplication()->close();
     }

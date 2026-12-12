@@ -139,6 +139,7 @@ class MuruguardGeoIp
      */
     public static function downloadDatabase(): array
     {
+        if (\MuruguardHelper::isOffline()) return ['ok' => false, 'error' => 'Offline mode is on (Options): the GeoIP database is not downloaded'];
         if (!function_exists('gzopen')) return ['ok' => false, 'error' => 'PHP zlib extension is not available'];
         $dir = dirname(self::dbPath());
         if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {

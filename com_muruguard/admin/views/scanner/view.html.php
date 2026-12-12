@@ -49,6 +49,8 @@ class MuruguardViewScanner extends HtmlView
     public $isSuperUser = false;
     /** Installs the install guard stopped (see MuruguardPackageScan), shown on the Dashboard until removed. */
     public $installGuardHeld = [];
+    /** Deleted files: saved copies of deleted files and folders, newest first (no contents). */
+    public $recycleEntries = [];
     /** Fixes for end-of-life Joomla 3/4 core flaws that concern this site (see MuruguardCoreFix::forThisSite()). */
     public $coreFixes = [];
     /** Opt-in detection sharing: the rows the owner may choose to send (see MuruguardDetectShare). */
@@ -57,6 +59,8 @@ class MuruguardViewScanner extends HtmlView
     public $securityPresets = [];
     public $sppbGuardEndpoints = true;
     public $shieldEnabled = false;
+    /** Log-only mode: the Shield records matches but blocks nothing. */
+    public $shieldLogOnly = false;
     public $shieldBlockPatterns = false;
     public $shieldBlockBruteForce = false;
     public $shieldThreshold = 5;
@@ -141,6 +145,10 @@ class MuruguardViewScanner extends HtmlView
             require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/packagescan.php';
             $this->installGuardHeld = \MuruguardPackageScan::held();
         } catch (\Throwable $e) { }
+        try {
+            require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/recyclebin.php';
+            $this->recycleEntries = \MuruguardRecycleBin::listEntries();
+        } catch (\Throwable $e) { }
         // From the cached feed only (no network call here).
         try {
             require_once JPATH_ADMINISTRATOR . '/components/com_muruguard/helpers/corefix.php';
@@ -200,6 +208,7 @@ class MuruguardViewScanner extends HtmlView
         // panel and the new Protection Log tab -- same params blob the
         // plg_system_muruguardshield plugin reads on every request.
         $this->shieldEnabled         = (bool) $cfgParams->get('shield_enabled', 0);
+        $this->shieldLogOnly         = (int) $cfgParams->get('shield_log_only', 0) === 1;
         $this->shieldBlockPatterns   = (bool) $cfgParams->get('shield_block_patterns', 0);
         $this->shieldBlockBruteForce = (bool) $cfgParams->get('shield_block_bruteforce', 0);
         $this->shieldThreshold       = (int) $cfgParams->get('shield_bruteforce_threshold', 5);

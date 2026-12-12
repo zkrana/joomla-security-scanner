@@ -467,6 +467,7 @@ class MuruguardInsights
     /** HTTPS GET with a short timeout and a size cap. Null on any failure. */
     private static function httpGet(string $url): ?string
     {
+        if (\MuruguardHelper::isOffline()) return null;
         try {
             $context = stream_context_create([
                 'http' => ['timeout' => 4, 'ignore_errors' => false, 'header' => "User-Agent: MuRu-Guard\r\n"],
